@@ -68,6 +68,20 @@ const DOOR_ROWS: Row[] = [
 	{ label: "Swings", value: "inward, 90°" },
 ];
 
+const PRODUCT_ROWS: Row[] = [
+	{ label: "Bath", value: `${BATH.length} × ${BATH.width}`, note: "LSE1670FE" },
+	{
+		label: "Shower tray",
+		value: `${SHOWER.length} × ${SHOWER.width} × ${SHOWER.trayHeight}`,
+		note: "Elle RH quadrant",
+	},
+	{
+		label: "Enclosure",
+		value: `${SHOWER.screenHeight} high`,
+		note: `Fabio, ${SHOWER.glassThickness}mm glass`,
+	},
+];
+
 const FIXTURE_ROWS: Row[] = [
 	{
 		label: "Bath",
@@ -77,7 +91,7 @@ const FIXTURE_ROWS: Row[] = [
 	{
 		label: "Shower",
 		value: `${SHOWER.width} × ${SHOWER.length} mm`,
-		note: `chamfer ${SHOWER.chamfer}?`,
+		note: "quadrant",
 	},
 	{ label: "Vanity", value: `${VANITY.width} × ${VANITY.depth} mm` },
 	{ label: "WC", value: `${WC.width} × ${WC.depth} mm` },
@@ -232,6 +246,7 @@ function BathroomPage() {
 					<SpecBlock title="Room shell" rows={SHELL_ROWS} />
 					<SpecBlock title="Windows (far wall)" rows={WINDOW_ROWS} />
 					<SpecBlock title="Door" rows={DOOR_ROWS} />
+					<SpecBlock title="Specified products" rows={PRODUCT_ROWS} />
 					<SpecBlock title="Fitted furniture" rows={FURNITURE_ROWS} />
 					<SpecBlock title="Fixtures (provisional)" rows={FIXTURE_ROWS} />
 

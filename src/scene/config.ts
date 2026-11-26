@@ -64,13 +64,30 @@ export const ROOM = {
 };
 
 /**
+ * Nuie "Linton" square single ended bath, SKU LSE1670FE — 1600 x 700mm.
+ *
+ * NOTE: this is the variant the product page defaults to. The range also does
+ * 1700 x 700 (LSE1770FE), 1700 x 750 and 1800 x 800, and you previously said
+ * 1700 — so this is the one number most worth double-checking.
+ * Change BATH_LENGTH and the notch follows automatically.
+ */
+const BATH_LENGTH = 1600;
+const BATH_WIDTH = 700;
+
+/**
  * Inset in the bottom-right corner.
  * "700mm wide by 940mm high" on the plan, read as x-width / y-depth.
  * This is what makes the room L-shaped.
  */
 export const NOTCH = {
-	width: 700,
-	depth: 940,
+	/** Width is set by the bath: this wall continues the bath's outer face. */
+	get width() {
+		return BATH_WIDTH;
+	},
+	/** Depth is whatever is left once the bath has run along the right wall. */
+	get depth() {
+		return ROOM.depth - BATH_LENGTH;
+	},
 	/** Derived: sits flush to the right wall, ends flush to the door wall */
 	get x() {
 		return ROOM.width - this.width;
@@ -185,40 +202,47 @@ export const WINDOW_DETAIL = {
 
 export const BATH = {
 	/** Along the right wall, from the far wall toward the door */
-	x: ROOM.width - 700,
+	x: ROOM.width - BATH_WIDTH,
 	y: 0,
 	/** Across the room (x) */
-	width: 700,
-	/** Along the room (y) — Travis: you wrote "700w 1700h"; read as 1700 long */
-	length: 1700,
-	/** Rim height above finished floor */
-	rim: 550,
+	width: BATH_WIDTH,
+	/** Along the room (y) */
+	length: BATH_LENGTH,
+	/**
+	 * Rim height above finished floor. The product's own height is 400mm; an
+	 * installed rim sits higher on its frame. ASSUMED.
+	 */
+	rim: 520,
 	/** Interior depth of the tub below the rim */
-	innerDepth: 400,
+	innerDepth: 340,
 	/** Tub inner wall thickness */
 	innerInset: 60,
 };
 
+const TRAY_SHORT = 900;
+const TRAY_LONG = 1200;
+
 export const SHOWER = {
 	/** Bottom-left corner: against the finished left wall and the door wall */
 	x: ROOM.serviceVoid,
-	y: ROOM.depth - 1300,
-	/** Along the door wall (x) */
-	width: 900,
-	/** Up the left wall (y) */
-	length: 1300,
-	trayHeight: 45,
-	screenHeight: 1900,
-
+	y: ROOM.depth - TRAY_LONG,
+	/** Along the door wall (x) — the short side, so it clears the doorway */
+	width: TRAY_SHORT,
+	/** Up the left wall (y) — the long side */
+	length: TRAY_LONG,
 	/**
-	 * The free-standing corner of the tray — the one pointing into the room at
-	 * (width, y) — is cut off on the diagonal.
-	 *
-	 * This is what opens up the walk from the door to the basin: that corner
-	 * sits almost exactly on the straight line between the two, so it is the
-	 * obstacle you are squeezing past.
+	 * Elle Right Hand Slimline quadrant tray, 1200 x 900 x 25mm.
+	 * The front is a quarter ellipse: 900mm across the door wall, 1200mm up
+	 * the left wall. An elliptical front is an approximation — the real tray
+	 * may use a circular arc with a straight section, which sits a little
+	 * differently mid-span.
 	 */
-	chamfer: 300,
+	trayHeight: 25,
+
+	/** Fabio gunmetal sliding quadrant enclosure, 1200 x 900 x 1950mm. */
+	screenHeight: 1950,
+	/** 8mm glass, per the enclosure spec. */
+	glassThickness: 8,
 };
 
 export const WC = {

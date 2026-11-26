@@ -26,6 +26,13 @@ function place(
 	return [x + w / 2 - W / 2, height, y + d / 2 - D / 2];
 }
 
+/** Plan point + height -> world position. */
+const atPoint = (
+	x: number,
+	y: number,
+	height: number,
+): [number, number, number] => [x - W / 2, height, y - D / 2];
+
 const PORCELAIN = "#f7f7f5";
 const CHROME = "#b8bec4";
 const FURNITURE = "#9aa3a8";
@@ -205,47 +212,6 @@ export function Vanity() {
 	);
 }
 
-/** A vertical glass panel spanning two plan points. */
-function GlassPanel({
-	from,
-	to,
-	bottom,
-	height,
-	thickness = 10,
-}: {
-	from: [number, number];
-	to: [number, number];
-	bottom: number;
-	height: number;
-	thickness?: number;
-}) {
-	const dx = to[0] - from[0];
-	const dy = to[1] - from[1];
-	const length = Math.hypot(dx, dy);
-	const angle = Math.atan2(dy, dx);
-
-	return (
-		<mesh
-			position={[
-				(from[0] + to[0]) / 2 - W / 2,
-				bottom + height / 2,
-				(from[1] + to[1]) / 2 - D / 2,
-			]}
-			rotation={[0, -angle, 0]}
-		>
-			<boxGeometry args={[length, height, thickness]} />
-			<meshPhysicalMaterial
-				color={GLASS_TINT}
-				transparent
-				opacity={0.16}
-				roughness={0.04}
-				metalness={0}
-				side={THREE.DoubleSide}
-			/>
-		</mesh>
-	);
-}
-
 /** A square section post, standing on the tray. */
 function Post({
 	at,
@@ -267,48 +233,100 @@ function Post({
 	);
 }
 
+const GLASS_SEGMENTS = 48;
+
 /**
- * 900 x 1300 corner shower with the free-standing corner chamfered.
+ * Points along the tray's curved front, in plan coords.
  *
- * The free corner is the one at (x + width, y) — the only corner not tucked
- * into a wall, and the one that sits on the straight line from the door to the
- * basin. Cutting it back is what makes the basin reachable without squeezing.
+ * The corner the tray sits in is at (x, y + length); the curve sweeps from the
+ * end of the short side (across the door wall) round to the end of the long
+ * side (up the left wall), as a quarter ellipse of semi-axes 900 and 1200.
  *
- * Exposed faces, in the order they appear walking the perimeter:
- *   A (left wall) -> B  top face, facing the basin
- *   B -> C              the chamfer
- *   C -> D (door wall)  front face, facing into the room; this is the door
+ * `inset` pulls the curve in towards the corner, which is how the glass ribbon
+ * and the inner leaf of the sliding door are built.
+ */
+function frontCurve(inset = 0): Array<[number, number]> {
+	const { x, y, width, length } = SHOWER;
+	const a = width - inset;
+	const b = length - inset;
+	const cornerX = x;
+	const cornerY = y + length;
+	const points: Array<[number, number]> = [];
+	for (let i = 0; i <= GLASS_SEGMENTS; i++) {
+		const t = (i / GLASS_SEGMENTS) * (Math.PI / 2);
+		points.push([cornerX + a * Math.cos(t), cornerY - b * Math.sin(t)]);
+	}
+	return points;
+}
+
+/** Extruded ribbon following the curved front, used for the glass. */
+function curvedRibbonGeometry(
+	outerInset: number,
+	thickness: number,
+	height: number,
+) {
+	const outer = frontCurve(outerInset);
+	const inner = frontCurve(outerInset + thickness)
+		.slice()
+		.reverse();
+
+	const shape = new THREE.Shape();
+	shape.moveTo(outer[0][0], outer[0][1]);
+	for (const [px, py] of outer.slice(1)) shape.lineTo(px, py);
+	for (const [px, py] of inner) shape.lineTo(px, py);
+	shape.closePath();
+
+	const geo = new THREE.ExtrudeGeometry(shape, {
+		depth: height,
+		bevelEnabled: false,
+	});
+	// Shape is (planX, planY); rotate so planY becomes world Z and the
+	// extrusion becomes vertical height.
+	geo.rotateX(Math.PI / 2);
+	geo.translate(-W / 2, height, -D / 2);
+	return geo;
+}
+
+/**
+ * Quadrant shower: 1200 x 900 tray in the bottom-left corner with a curved
+ * front, a gunmetal frame following that curve, and a sliding door.
+ *
+ * The sliding door is represented as two glass leaves at slightly different
+ * radii, which is what a quadrant slider actually is — one panel running
+ * outside the other.
  */
 export function Shower() {
-	const { x, y, width, length, chamfer, trayHeight, screenHeight } = SHOWER;
-
-	// Perimeter of the tray, in plan coordinates.
-	const A: [number, number] = [x, y];
-	const B: [number, number] = [x + width - chamfer, y];
-	const C: [number, number] = [x + width, y + chamfer];
-	const Dr: [number, number] = [x + width, y + length];
+	const { x, y, width, length, trayHeight, screenHeight, glassThickness } =
+		SHOWER;
 
 	const trayGeometry = useMemo(() => {
 		const shape = new THREE.Shape();
-		shape.moveTo(0, 0);
-		shape.lineTo(width - chamfer, 0);
-		shape.lineTo(width, chamfer);
-		shape.lineTo(width, length);
-		shape.lineTo(0, length);
+		shape.moveTo(x, y + length);
+		// Short side, along the door wall
+		shape.lineTo(x + width, y + length);
+		// Curved front, from the door-wall end back round to the left-wall end
+		for (const [px, py] of frontCurve(0)) shape.lineTo(px, py);
 		shape.closePath();
 
 		const geo = new THREE.ExtrudeGeometry(shape, {
 			depth: trayHeight,
 			bevelEnabled: false,
 		});
-		// Shape is (planX, planY); rotate so planY becomes world Z and the
-		// extrusion becomes height, then sit it on the floor.
 		geo.rotateX(Math.PI / 2);
-		geo.translate(x - W / 2, trayHeight, y - D / 2);
+		geo.translate(-W / 2, trayHeight, -D / 2);
 		return geo;
 	}, []);
 
-	const glassBottom = trayHeight;
+	const glassGeometry = useMemo(
+		() => curvedRibbonGeometry(0, glassThickness, screenHeight),
+		[],
+	);
+	const leafGeometry = useMemo(
+		() => curvedRibbonGeometry(26, glassThickness, screenHeight - 60),
+		[],
+	);
+
+	const curve = frontCurve(0);
 
 	return (
 		<group>
@@ -316,43 +334,67 @@ export function Shower() {
 				<meshStandardMaterial color="#fbfbfa" roughness={0.25} />
 			</mesh>
 
-			{/* Waste, set towards the middle of the tray */}
-			<mesh
-				position={[
-					x + width / 2 - W / 2,
-					trayHeight + 2,
-					y + length / 2 - D / 2,
-				]}
-			>
+			{/* Waste, set into the corner of the tray */}
+			<mesh position={atPoint(x + 170, y + length - 170, trayHeight + 2)}>
 				<cylinderGeometry args={[55, 55, 4, 24]} />
 				<meshStandardMaterial color="#cfd4d8" roughness={0.3} metalness={0.8} />
 			</mesh>
 
-			{/* Fixed panel facing the basin */}
-			<GlassPanel from={A} to={B} bottom={glassBottom} height={screenHeight} />
-
-			{/* Fixed panel across the chamfer */}
-			<GlassPanel from={B} to={C} bottom={glassBottom} height={screenHeight} />
-
-			{/* The door, on the room-facing side */}
-			<GlassPanel from={C} to={Dr} bottom={glassBottom} height={screenHeight} />
-
-			<Post at={B} bottom={glassBottom} height={screenHeight} />
-			<Post at={C} bottom={glassBottom} height={screenHeight} />
-			<Post at={Dr} bottom={glassBottom} height={screenHeight} />
-
-			{/* Door handle, near the hinge-free end, on the room side */}
-			<mesh
-				position={[
-					x + width - 55 - W / 2,
-					1000 + trayHeight,
-					y + length - 140 - D / 2,
-				]}
-				castShadow
-			>
-				<boxGeometry args={[70, 22, 22]} />
-				<meshStandardMaterial color={CHROME} roughness={0.25} metalness={0.9} />
+			{/* Fixed glass following the tray edge */}
+			<mesh geometry={glassGeometry} position={[0, trayHeight, 0]}>
+				<meshPhysicalMaterial
+					color={GLASS_TINT}
+					transparent
+					opacity={0.16}
+					roughness={0.04}
+					metalness={0}
+					side={THREE.DoubleSide}
+				/>
 			</mesh>
+
+			{/* Sliding leaf, running outside the fixed panel */}
+			<mesh geometry={leafGeometry} position={[0, trayHeight + 20, 0]}>
+				<meshPhysicalMaterial
+					color={GLASS_TINT}
+					transparent
+					opacity={0.12}
+					roughness={0.04}
+					metalness={0}
+					side={THREE.DoubleSide}
+				/>
+			</mesh>
+
+			{/* Gunmetal top rail tracing the curve */}
+			{curve.slice(0, -1).map((point, i) => {
+				const next = curve[i + 1];
+				const midX = (point[0] + next[0]) / 2;
+				const midY = (point[1] + next[1]) / 2;
+				const dx = next[0] - point[0];
+				const dy = next[1] - point[1];
+				const len = Math.hypot(dx, dy);
+				return (
+					<mesh
+						key={`rail-${midX.toFixed(0)}-${midY.toFixed(0)}`}
+						position={atPoint(midX, midY, trayHeight + screenHeight - 12)}
+						rotation={[0, -Math.atan2(dy, dx), 0]}
+					>
+						<boxGeometry args={[len + 2, 34, 30]} />
+						<meshStandardMaterial
+							color="#4a5054"
+							roughness={0.3}
+							metalness={0.85}
+						/>
+					</mesh>
+				);
+			})}
+
+			{/* End posts, where the curve meets the walls */}
+			<Post at={[x, y]} bottom={trayHeight} height={screenHeight} />
+			<Post
+				at={[x + width, y + length]}
+				bottom={trayHeight}
+				height={screenHeight}
+			/>
 
 			{/* Riser rail + head, on the left wall */}
 			<mesh

@@ -245,150 +245,119 @@ must(
 )
 
 // ---------------------------------------------------------------------------
-// Shower — the chamfered corner, and what it is for
+// Shower — quadrant tray
 // ---------------------------------------------------------------------------
 
-const CH = SHOWER.chamfer;
-
 must(
-	'chamfer is smaller than both tray sides',
-	CH > 0 && CH < Math.min(SHOWER.width, SHOWER.length),
-	`${CH}mm corner cut on a ${SHOWER.width} x ${SHOWER.length} tray`
+	'quadrant fits the corner without reaching the door opening',
+	SHOWER.x + SHOWER.width <= DOOR.x,
+	`tray reaches x ${SHOWER.x + SHOWER.width}, door opening starts at ${DOOR.x}`
 )
 
-/** Tray perimeter in plan coords, with or without the chamfer. */
-function showerPolygon(chamfer, voidDepth = VOID) {
-	const x = voidDepth;
-	const y = SHOWER.y;
-	const w = SHOWER.width;
-	const len = SHOWER.length;
-	if (chamfer === 0) {
-		return [
-			[x, y],
-			[x + w, y],
-			[x + w, y + len],
-			[x, y + len],
-		];
+must(
+	'tray is the declared 1200 x 900',
+	Math.min(SHOWER.width, SHOWER.length) === 900 &&
+		Math.max(SHOWER.width, SHOWER.length) === 1200,
+	`${SHOWER.width} along the door wall x ${SHOWER.length} up the left wall`
+)
+
+must(
+	'slimline tray sits low enough to walk onto',
+	SHOWER.trayHeight <= 40,
+	`${SHOWER.trayHeight}mm`
+)
+
+/** Sampled quadrant outline in plan coords. */
+function showerPolygon(xOverride = SHOWER.x) {
+	const { y, width, length } = SHOWER
+	const cornerX = xOverride
+	const cornerY = y + length
+	const pts = [[cornerX, cornerY], [cornerX + width, cornerY]]
+	const n = 64
+	for (let i = 1; i <= n; i++) {
+		const t = (i / n) * (Math.PI / 2)
+		// Walk the ellipse backwards, from the door-wall end to the left-wall end
+		pts.push([cornerX + width * Math.sin(t), cornerY - length * Math.cos(t)])
 	}
-	return [
-		[x, y],
-		[x + w - chamfer, y],
-		[x + w, y + chamfer],
-		[x + w, y + len],
-		[x, y + len],
-	];
+	return pts
 }
+
+const SHOWER_POLY = showerPolygon()
 
 const pointSegDist = (px, py, ax, ay, bx, by) => {
-	const vx = bx - ax;
-	const vy = by - ay;
-	const l2 = vx * vx + vy * vy;
-	let t = l2 === 0 ? 0 : ((px - ax) * vx + (py - ay) * vy) / l2;
-	t = Math.max(0, Math.min(1, t));
-	return Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
-};
-
-function pointToPolygon(px, py, poly) {
-	let min = Infinity;
-	for (let i = 0; i < poly.length; i++) {
-		const [ax, ay] = poly[i];
-		const [bx, by] = poly[(i + 1) % poly.length];
-		min = Math.min(min, pointSegDist(px, py, ax, ay, bx, by));
-	}
-	return min;
+	const vx = bx - ax
+	const vy = by - ay
+	const l2 = vx * vx + vy * vy
+	let t = l2 === 0 ? 0 : ((px - ax) * vx + (py - ay) * vy) / l2
+	t = Math.max(0, Math.min(1, t))
+	return Math.hypot(px - (ax + t * vx), py - (ay + t * vy))
 }
 
-// The route you actually walk: from the middle of the doorway to the middle of
-// the basin. Sample it and take the worst clearance.
+function pointToPolygon(px, py, poly) {
+	let min = Infinity
+	for (let i = 0; i < poly.length; i++) {
+		const [ax, ay] = poly[i]
+		const [bx, by] = poly[(i + 1) % poly.length]
+		min = Math.min(min, pointSegDist(px, py, ax, ay, bx, by))
+	}
+	return min
+}
+
 const walkFrom = [DOOR.x + DOOR.openingWidth / 2, ROOM.depth]
 const walkTo = BASIN_STAND
 
-function clearanceAlongWalk(chamfer, voidDepth = VOID) {
-	const poly = showerPolygon(chamfer, voidDepth);
-	let min = Infinity;
-	let at = null;
+function clearanceAlongWalk(poly) {
+	let min = Infinity
+	let at = null
 	for (let t = 0; t <= 1; t += 0.005) {
-		const px = walkFrom[0] + (walkTo[0] - walkFrom[0]) * t;
-		const py = walkFrom[1] + (walkTo[1] - walkFrom[1]) * t;
-		const d = pointToPolygon(px, py, poly);
+		const px = walkFrom[0] + (walkTo[0] - walkFrom[0]) * t
+		const py = walkFrom[1] + (walkTo[1] - walkFrom[1]) * t
+		const d = pointToPolygon(px, py, poly)
 		if (d < min) {
-			min = d;
-			at = [px, py];
+			min = d
+			at = [px, py]
 		}
 	}
-	return { min, at };
+	return { min, at }
 }
 
-const withoutChamfer = clearanceAlongWalk(0);
-const withChamfer = clearanceAlongWalk(CH);
+const walk = clearanceAlongWalk(SHOWER_POLY)
 
 must(
 	'door-to-basin walk does not pass through the shower',
-	withChamfer.min > 0,
-	`closest approach ${Math.round(withChamfer.min)}mm at (${Math.round(withChamfer.at[0])}, ${Math.round(withChamfer.at[1])})`
+	walk.min > 0,
+	`closest approach ${Math.round(walk.min)}mm at (${Math.round(walk.at[0])}, ${Math.round(walk.at[1])})`
 )
 
-must(
-	'the chamfer does not make the walk worse',
-	withChamfer.min >= withoutChamfer.min,
-	`${Math.round(withoutChamfer.min)}mm square corner -> ${Math.round(withChamfer.min)}mm chamfered`
-)
-
-// The beeline from the door to the basin is a worst case: a real route walks
-// north first, then turns west. Kept as information, not as a constraint.
 note(
 	'beeline door-to-basin clearance',
-	`${Math.round(withChamfer.min)}mm — pessimistic, the real route turns before the shower`
+	`${Math.round(walk.min)}mm — pessimistic, the real route turns before the shower`
+)
+
+// Straight-sided comparison, to show what the curve is buying.
+const squarePoly = [
+	[SHOWER.x, SHOWER.y],
+	[SHOWER.x + SHOWER.width, SHOWER.y],
+	[SHOWER.x + SHOWER.width, SHOWER.y + SHOWER.length],
+	[SHOWER.x, SHOWER.y + SHOWER.length],
+]
+const squareWalk = clearanceAlongWalk(squarePoly)
+must(
+	'quadrant front is no worse than a square tray',
+	walk.min >= squareWalk.min,
+	`${Math.round(squareWalk.min)}mm square -> ${Math.round(walk.min)}mm curved`
 )
 
 note(
-	'walk from door to basin',
-	`${Math.round(Math.hypot(walkTo[0] - walkFrom[0], walkTo[1] - walkFrom[1]))}mm long, ` +
-		`narrowest point ${Math.round(withChamfer.min)}mm from the shower`
+	'quadrant geometry',
+	`quarter ellipse, semi-axes ${SHOWER.width} x ${SHOWER.length}, tray ${SHOWER.trayHeight}mm high`
 )
-
-note(
-	'chamfer geometry',
-	`diagonal ${Math.round(Math.hypot(CH, CH))}mm, removes ${Math.round((CH * CH) / 2)}mm² of tray`
-)
-
-// Chamfer size is a judgement call, so show the curve rather than assert one.
-{
-	const options = [0, 100, 150, 200, 250, 300, 350, 400, 500]
-	const rows = options.map((c) => {
-		const { min } = clearanceAlongWalk(c)
-		const mark = c === CH ? ' <- configured' : ''
-		return `${c}mm:${String(Math.round(min)).padStart(4)}mm${mark}`
-	})
-	note('chamfer sensitivity', rows.join('  '))
-}
-
-// The real decision. Void depth trades pipe capacity against the wall return
-// beside the door, and drags the shower across the door-to-basin walk.
-{
-	const options = [0, 50, 75, 100, 125, 150]
-	const rows = options.map((v) => {
-		const ret = doorSideReturn(v)
-		const walk = clearanceAlongWalk(CH, v).min
-		const mark = v === VOID ? ' <-' : ''
-		const flag = ret < 100 ? '!' : ' '
-		return `${String(v).padStart(3)}mm: return ${String(Math.round(ret)).padStart(3)}${flag} walk ${String(
-			Math.round(walk),
-		).padStart(3)}${mark}`
-	})
-	note('service void trade-off', rows.join('  '))
-	note(
-		'service void is doubly constrained',
-		`needs >= 90mm for a concealed valve and must leave >= 100mm beside the door, ` +
-			`which caps it at ${Math.round(doorSideReturn(0) - 100)}mm. 100mm sits inside both.`,
-	)
-}
 
 // ---------------------------------------------------------------------------
 // Fitted furniture — Winsford runs
 // ---------------------------------------------------------------------------
 
-const FURNITURE_RECTS = RUNS.map((u) => ({ id: u.key, ...rect(unitRect(u).x, unitRect(u).y, unitRect(u).w, unitRect(u).h) }))
+const FURNITURE_RECTS = RUNS.map((u) => ({ id: u.id, ...rect(unitRect(u).x, unitRect(u).y, unitRect(u).w, unitRect(u).h) }))
 
 for (const f of FURNITURE_RECTS) {
 	const e = 1
@@ -478,7 +447,7 @@ for (const f of FURNITURE_RECTS) {
 	must(`pan does not foul ${f.id}`, overlapArea(PAN, f) === 0, '')
 }
 
-const panToVanity = gapBetween(PAN, FURNITURE_RECTS.find((r) => r.id === 'vanity600') ?? PAN)
+const panToVanity = gapBetween(PAN, FURNITURE_RECTS.find((r) => r.id === 'left-vanity600') ?? PAN)
 should('elbow room between the pan and the vanity', panToVanity >= 150, `${Math.round(panToVanity)}mm`)
 
 // The two gaps that actually decide whether the room works.
@@ -521,6 +490,7 @@ note(
 const farEnd = Math.max(...RUNS.filter((u) => u.orientation === 'far').map((u) => u.x + u.length))
 const farSpare = ROOM.width - farEnd
 note('far wall run ends at', `x ${farEnd}, leaving ${farSpare}mm of wall`)
+
 
 // ---------------------------------------------------------------------------
 // Door
