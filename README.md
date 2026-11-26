@@ -128,6 +128,52 @@ The door is also drawn clamped to `CUTAWAY` height in cut-away mode, and the
 leaf gets a floor-projected line — a 40mm leaf viewed from directly above is
 otherwise almost invisible against a pale floor.
 
+## Fitted furniture
+
+The plan uses the Wickes **Winsford** fitted range. Real specs live in
+`src/scene/products.ts`, copied from the retailers' own spec tables — not
+estimated:
+
+| Unit | SKU | W | D | H |
+| --- | --- | --- | --- | --- |
+| Vanity 600 | 314732 | 600 | 307 | 820 |
+| Toilet unit 500 (slimline) | 314733 | 500 | 207 | 820 |
+| Base 250 (standard) | 314721 | 250 | 307 | 820 |
+| Base 600 (standard) | 314727 | 600 | 307 | 820 |
+| Base 300 (slimline) | 314722 | 300 | 207 | 820 |
+
+Note the depths: **standard is 307mm and slimline is 207mm.** This range is
+much shallower than a typical vanity, which matters a lot for the layout.
+
+`src/scene/furniture.ts` builds the runs. Two things it does deliberately:
+
+- **The deeper units form the corner.** The far run starts with the 307mm-deep
+  base 250, flush to the left run's front face, so the step down to 207mm depth
+  happens away from the corner instead of inside it.
+- **The filler is computed, not typed.** The left run is whatever it is, and
+  `LEFT_RUN_FILLER` absorbs the remainder so the vanity always lands exactly
+  `FURNITURE.gapToShower` short of the shower. Change a unit and everything
+  reflows.
+
+Current layout:
+
+```
+left  base600      y 40..640     (307 deep)
+left  vanity600    y 640..1240   (307 deep)  -> 100mm to the shower
+far   base250      x 407..657    (307 deep)  -> forms the corner
+far   wc500        x 657..1157   (207 deep)
+far   base300slim  x 1157..1457  (207 deep)
+```
+
+## Swapping furniture sets
+
+`Furniture: Fitted / Provisional` in the header. Both arrangements coexist —
+the provisional standalone WC and vanity are still there, sharing the bath,
+shower and towel rail with the fitted run. Nothing was deleted.
+
+The wall-hung pan has no cistern and no pedestal, and projects 540mm off the
+WC unit's face.
+
 ## The left-wall service void
 
 `ROOM.serviceVoid` is a new stud wall built off the structural left wall,

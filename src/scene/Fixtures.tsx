@@ -10,6 +10,7 @@ import {
 	VANITY,
 	WC,
 } from "./config";
+import { FittedFurniture } from "./FittedFurniture";
 
 const W = ROOM.width;
 const D = ROOM.depth;
@@ -403,15 +404,29 @@ export function TowelRail() {
 	);
 }
 
-/** Everything placed inside the room. */
-export function Fixtures() {
+export type FurnitureSet = "provisional" | "fitted";
+
+/**
+ * Everything placed inside the room.
+ *
+ * Two furniture arrangements coexist so they can be swapped without losing
+ * either: the original standalone WC and vanity, and the Winsford fitted run.
+ * The bath, shower and towel rail are shared by both.
+ */
+export function Fixtures({ furnitureSet }: { furnitureSet: FurnitureSet }) {
 	return (
 		<group>
 			<Bath />
-			<Toilet />
-			<Vanity />
 			<Shower />
 			<TowelRail />
+			{furnitureSet === "fitted" ? (
+				<FittedFurniture />
+			) : (
+				<group>
+					<Toilet />
+					<Vanity />
+				</group>
+			)}
 		</group>
 	);
 }

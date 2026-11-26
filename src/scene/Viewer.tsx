@@ -11,7 +11,7 @@ import {
 	type WallMode,
 } from "./config";
 import { Door } from "./Door";
-import { Fixtures } from "./Fixtures";
+import { Fixtures, type FurnitureSet } from "./Fixtures";
 import { RoomShell } from "./RoomShell";
 
 /**
@@ -153,11 +153,13 @@ export function Scene({
 	wallMode,
 	doorOpen,
 	onToggleDoor,
+	furnitureSet,
 }: {
 	preset: ViewPreset;
 	wallMode: WallMode;
 	doorOpen: boolean;
 	onToggleDoor: () => void;
+	furnitureSet: FurnitureSet;
 }) {
 	return (
 		<>
@@ -172,7 +174,7 @@ export function Scene({
 					omit={wallMode === "dollhouse" ? DOLLHOUSE_OMIT : []}
 					cutaway={wallMode === "cutaway" ? CUTAWAY : undefined}
 				/>
-				<Fixtures />
+				<Fixtures furnitureSet={furnitureSet} />
 				<Door
 					open={doorOpen}
 					onToggle={onToggleDoor}
@@ -193,11 +195,13 @@ export function Viewer({
 	wallMode,
 	doorOpen,
 	onToggleDoor,
+	furnitureSet,
 }: {
 	preset: ViewPreset;
 	wallMode: WallMode;
 	doorOpen: boolean;
 	onToggleDoor: () => void;
+	furnitureSet: FurnitureSet;
 }) {
 	return (
 		<Canvas
@@ -221,6 +225,7 @@ export function Viewer({
 				wallMode={wallMode}
 				doorOpen={doorOpen}
 				onToggleDoor={onToggleDoor}
+				furnitureSet={furnitureSet}
 			/>
 		</Canvas>
 	);

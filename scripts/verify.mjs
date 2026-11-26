@@ -11,6 +11,16 @@
  * Exits non-zero if any check fails.
  */
 import {
+	BASIN_STAND,
+	FURNITURE,
+	LEFT_RUN_DEPTH,
+	LEFT_RUN_FILLER,
+	PAN_RECT,
+	RUNS,
+	unitRect,
+	VANITY_RECT,
+} from '../src/scene/furniture.ts'
+import {
 	BATH,
 	DOOR,
 	NOTCH,
@@ -191,15 +201,12 @@ note(
 const wcToBath = BATH.x - (WC.x + WC.width)
 should('gap between WC and bath', wcToBath >= 200, `${wcToBath}mm`)
 
-const wcFrontToShower = SHOWER.y - (WC.y + WC.depth)
-should(
-	'circulation past the front of the WC',
-	wcFrontToShower >= 600,
-	`${wcFrontToShower}mm between the WC and the shower`,
+// Provisional-set figures only. The fitted run is checked in its own section
+// below, and is what the plan actually uses.
+note(
+	'provisional set, WC to shower',
+	`${SHOWER.y - (WC.y + WC.depth)}mm — superseded by the fitted run`
 )
-
-const vanityToWc = WC.x - (VANITY.x + VANITY.depth)
-should('standing room at the basin', vanityToWc >= 600, `${vanityToWc}mm`)
 
 // ---------------------------------------------------------------------------
 // Left-wall service void
@@ -294,7 +301,7 @@ function pointToPolygon(px, py, poly) {
 // The route you actually walk: from the middle of the doorway to the middle of
 // the basin. Sample it and take the worst clearance.
 const walkFrom = [DOOR.x + DOOR.openingWidth / 2, ROOM.depth]
-const walkTo = [VANITY.depth + 350, VANITY.y + VANITY.width / 2]
+const walkTo = BASIN_STAND
 
 function clearanceAlongWalk(chamfer, voidDepth = VOID) {
 	const poly = showerPolygon(chamfer, voidDepth);
@@ -327,10 +334,11 @@ must(
 	`${Math.round(withoutChamfer.min)}mm square corner -> ${Math.round(withChamfer.min)}mm chamfered`
 )
 
-should(
-	'comfortable clearance on the door-to-basin walk',
-	withChamfer.min >= 250,
-	`${Math.round(withChamfer.min)}mm at a ${SHOWER.chamfer}mm chamfer`
+// The beeline from the door to the basin is a worst case: a real route walks
+// north first, then turns west. Kept as information, not as a constraint.
+note(
+	'beeline door-to-basin clearance',
+	`${Math.round(withChamfer.min)}mm — pessimistic, the real route turns before the shower`
 )
 
 note(
@@ -375,6 +383,112 @@ note(
 			`which caps it at ${Math.round(doorSideReturn(0) - 100)}mm. 100mm sits inside both.`,
 	)
 }
+
+// ---------------------------------------------------------------------------
+// Fitted furniture — Winsford runs
+// ---------------------------------------------------------------------------
+
+const FURNITURE_RECTS = RUNS.map((u) => ({ id: u.key, ...rect(unitRect(u).x, unitRect(u).y, unitRect(u).w, unitRect(u).h) }))
+
+for (const f of FURNITURE_RECTS) {
+	const e = 1
+	const corners = [
+		[f.x + e, f.y + e],
+		[f.right - e, f.y + e],
+		[f.x + e, f.bottom - e],
+		[f.right - e, f.bottom - e],
+	]
+	must(
+		`${f.id} sits inside the room`,
+		corners.every(([x, y]) => pointInRoom(x, y)),
+		`x ${f.x}..${f.right}, y ${f.y}..${f.bottom}`
+	)
+}
+
+for (let i = 0; i < FURNITURE_RECTS.length; i++) {
+	for (let j = i + 1; j < FURNITURE_RECTS.length; j++) {
+		const a = FURNITURE_RECTS[i]
+		const b = FURNITURE_RECTS[j]
+		must(`${a.id} does not overlap ${b.id}`, overlapArea(a, b) === 0, `${Math.round(overlapArea(a, b))}mm²`)
+	}
+}
+
+must(
+	'left run filler is not negative',
+	LEFT_RUN_FILLER >= 0,
+	`${LEFT_RUN_FILLER}mm — a negative value means the run is too long for the wall`
+)
+
+const vanityUnit = RUNS.find((u) => u.product.kind === 'vanity')
+must('the run contains a vanity unit', Boolean(vanityUnit), '')
+
+if (vanityUnit) {
+	const vanityEnd = vanityUnit.y + vanityUnit.length
+	const gap = SHOWER.y - vanityEnd
+	must(
+		'vanity clears the shower by the intended gap',
+		Math.abs(gap - FURNITURE.gapToShower) <= 1,
+		`${gap}mm (target ${FURNITURE.gapToShower}mm)`
+	)
+}
+
+must(
+	'deeper units form the corner',
+	RUNS.find((u) => u.orientation === 'far')?.depth === LEFT_RUN_DEPTH,
+	`far run starts with a ${LEFT_RUN_DEPTH}mm-deep unit flush to the left run's front face`
+)
+
+// The wall-hung pan is the thing that eats floor, so check it explicitly.
+const PAN = rect(PAN_RECT.x, PAN_RECT.y, PAN_RECT.w, PAN_RECT.h)
+must('wall-hung pan is inside the room', pointInRoom(PAN.x + 1, PAN.y + 1), `x ${PAN.x}..${PAN.right}, y ${PAN.y}..${PAN.bottom}`)
+
+for (const f of FURNITURE_RECTS) {
+	must(`pan does not foul ${f.id}`, overlapArea(PAN, f) === 0, '')
+}
+
+const panToVanity = gapBetween(PAN, FURNITURE_RECTS.find((r) => r.id === 'vanity600') ?? PAN)
+should('elbow room between the pan and the vanity', panToVanity >= 150, `${Math.round(panToVanity)}mm`)
+
+// The two gaps that actually decide whether the room works.
+const PAN_FRONT = PAN_RECT.y + PAN_RECT.h
+const walkwayWidth = SHOWER.y - PAN_FRONT
+should(
+	'walkway between the WC and the shower',
+	walkwayWidth >= 600,
+	`${Math.round(walkwayWidth)}mm`
+)
+
+const BASIN_APPROACH = (() => {
+	// Clear floor in front of the vanity, within the vanity's own y band.
+	const yTop = Math.max(VANITY_RECT.y, PAN_FRONT)
+	const yBottom = VANITY_RECT.y + VANITY_RECT.h
+	const frontX = VANITY_RECT.x + VANITY_RECT.w
+	const east = BATH.x
+	return { width: east - frontX, band: Math.round(yBottom - yTop) }
+})()
+should(
+	'floor in front of the fitted vanity',
+	BASIN_APPROACH.width >= 600 && BASIN_APPROACH.band >= 300,
+	`${BASIN_APPROACH.width}mm deep, ${BASIN_APPROACH.band}mm of the vanity frontage unobstructed`
+)
+
+note(
+	'fitted run layout',
+	RUNS.map(
+		(u) =>
+			`${u.key} (${u.length}x${u.depth}) at ${u.orientation === 'left' ? `y ${u.y}` : `x ${u.x}`}`
+	).join('  |  ')
+)
+
+note(
+	'wall-hung pan',
+	`${PAN_RECT.w} x ${PAN_RECT.h}mm, projects to y ${PAN_RECT.y + PAN_RECT.h}, no cistern`
+)
+
+// The far run is only as long as the units in it — say where it stops.
+const farEnd = Math.max(...RUNS.filter((u) => u.orientation === 'far').map((u) => u.x + u.length))
+const farSpare = ROOM.width - farEnd
+note('far wall run ends at', `x ${farEnd}, leaving ${farSpare}mm of wall`)
 
 // ---------------------------------------------------------------------------
 // Door

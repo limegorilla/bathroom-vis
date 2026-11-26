@@ -13,6 +13,8 @@ import {
 	WC,
 	WINDOWS,
 } from "../scene/config";
+import type { FurnitureSet } from "../scene/Fixtures";
+import { LEFT_RUN_FILLER, RUNS } from "../scene/furniture";
 import { Viewer } from "../scene/Viewer";
 
 export const Route = createFileRoute("/")({ component: BathroomPage });
@@ -81,6 +83,19 @@ const FIXTURE_ROWS: Row[] = [
 	{ label: "WC", value: `${WC.width} × ${WC.depth} mm` },
 ];
 
+const FURNITURE_ROWS: Row[] = [
+	...RUNS.map((u) => ({
+		label: u.product.label.replace("Winsford ", ""),
+		value: `${u.length} × ${u.depth}`,
+		note: u.product.sku,
+	})),
+	{
+		label: "Left run filler",
+		value: `${LEFT_RUN_FILLER} mm`,
+		note: LEFT_RUN_FILLER < 0 ? "over" : undefined,
+	},
+];
+
 const WALL_MODES: Array<{ id: WallMode; label: string }> = [
 	{ id: "full", label: "Full height" },
 	{ id: "cutaway", label: "Cut-away" },
@@ -99,6 +114,7 @@ function BathroomPage() {
 	);
 
 	const [doorOpen, setDoorOpen] = useState(false);
+	const [furnitureSet, setFurnitureSet] = useState<FurnitureSet>("fitted");
 
 	useEffect(() => {
 		setWallMode(preset.wallMode ?? "full");
@@ -142,6 +158,26 @@ function BathroomPage() {
 				</button>
 
 				<div className="flex items-center gap-1.5 text-xs text-slate-600">
+					<span>Furniture</span>
+					<div className="flex overflow-hidden rounded border border-slate-300">
+						{(["fitted", "provisional"] as const).map((m) => (
+							<button
+								key={m}
+								type="button"
+								onClick={() => setFurnitureSet(m)}
+								className={`px-2 py-0.5 text-[11px] font-medium capitalize transition ${
+									furnitureSet === m
+										? "bg-slate-700 text-white"
+										: "bg-white text-slate-600 hover:bg-slate-100"
+								}`}
+							>
+								{m}
+							</button>
+						))}
+					</div>
+				</div>
+
+				<div className="flex items-center gap-1.5 text-xs text-slate-600">
 					<span>Walls</span>
 					<div className="flex overflow-hidden rounded border border-slate-300">
 						{WALL_MODES.map((m) => (
@@ -170,6 +206,7 @@ function BathroomPage() {
 							wallMode={wallMode}
 							doorOpen={doorOpen}
 							onToggleDoor={() => setDoorOpen((v) => !v)}
+							furnitureSet={furnitureSet}
 						/>
 					) : (
 						<div className="absolute inset-0 grid place-items-center text-sm text-slate-500">
@@ -182,6 +219,7 @@ function BathroomPage() {
 					<SpecBlock title="Room shell" rows={SHELL_ROWS} />
 					<SpecBlock title="Windows (far wall)" rows={WINDOW_ROWS} />
 					<SpecBlock title="Door" rows={DOOR_ROWS} />
+					<SpecBlock title="Fitted furniture" rows={FURNITURE_ROWS} />
 					<SpecBlock title="Fixtures (provisional)" rows={FIXTURE_ROWS} />
 
 					<section className="mt-6">
