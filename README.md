@@ -239,24 +239,28 @@ position or the room width, not the chamfer.
 
 ## Wall modes
 
-The `Walls` control in the header has four settings, because "full height" and
-"can actually see the room" are in tension:
+Three settings in the header:
 
-- **Full height** — every wall, accurate. Stand in it, check sight lines.
-- **Cut-away** — walls cut to `CUTAWAY` (1150mm). How a model reads from above.
-  The window wall and its openings stay full height so the windows remain
-  readable.
-- **Dollhouse** — omits the two near walls (`DOLLHOUSE_OMIT`), so you look in
-  from the standard front-left angle with everything at full height. Default for
-  the corner view.
-- **Hidden** — fastest way to reason about plan relationships.
+- **Full height** — every wall, all the way up. Accurate. Stand in it.
+- **See-through** — same full-height geometry, but any wall the camera is
+  looking at *from outside* is culled. From inside the room every wall is
+  visible, so you see proper interior faces looking out; from outside the near
+  walls vanish and you can see in. Works from any angle, no fixed cut-away.
+- **Hidden** — no walls at all.
+
+See-through is a per-plane side test, not a fixed dollhouse cut. Each wall group
+knows its outward plan normal, and `useXRayCull` hides the group when
+
+```
+dot(cameraPlanPosition - pointOnWallPlane, outwardNormal) > 1
+```
+
+i.e. when the camera is on the far side of that wall. A 1mm epsilon stops a
+wall flickering as the camera crosses its own plane, where it is edge-on and
+contributes nothing anyway. Because it culls whole groups, the far wall's
+windows and boards disappear with it rather than floating.
 
 Presets suggest a mode via `VIEWS[].wallMode`; the control overrides it.
-
-These are mutually exclusive by design. Wall omission used to live on the
-*preset* rather than the mode, which meant selecting "Full height" while on the
-corner view silently left two walls out. If you add a preset, set `wallMode` — do
-not add a separate mechanism.
 
 ## Current state
 

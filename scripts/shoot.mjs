@@ -50,7 +50,7 @@ const clicked = await page.evaluate((id) => {
 // Optionally set the wall mode: full | cutaway | hidden
 if (process.env.WALLS) {
 	await page.evaluate((want) => {
-		const map = { full: 'Full height', cutaway: 'Cut-away', hidden: 'Hidden' }
+		const map = { full: 'Full height', xray: 'See-through', hidden: 'Hidden' }
 		const label = map[want]
 		if (!label) return
 		const btn = [...document.querySelectorAll('button')].find(

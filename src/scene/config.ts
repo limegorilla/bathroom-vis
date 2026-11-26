@@ -274,13 +274,15 @@ export type WallId =
 	| "notchFace";
 
 /**
- * How the shell is drawn. These are mutually exclusive on purpose: "full
- * height" has to mean *all* walls, or the control lies about what it does.
+ * How the shell is drawn.
+ *
+ * - `full`    every wall, all the way up
+ * - `hidden`  no walls at all
+ * - `xray`    full height, but any wall the camera is looking at from outside
+ *             is culled, so you can always see in. From inside the room the
+ *             walls are visible as normal.
  */
-export type WallMode = "full" | "cutaway" | "hidden" | "dollhouse";
-
-/** Walls left out in dollhouse mode, so you can see in from the usual angle. */
-export const DOLLHOUSE_OMIT: WallId[] = ["door", "left"];
+export type WallMode = "full" | "hidden" | "xray";
 
 export type ViewPreset = {
 	id: string;
@@ -296,9 +298,6 @@ export type ViewPreset = {
 /** Eye height used for all standing viewpoints. */
 export const EYE = 1600;
 
-/** Wall height used for the cut-away plan view. */
-export const CUTAWAY = 1150;
-
 export const VIEWS: ViewPreset[] = [
 	{
 		id: "plan",
@@ -308,7 +307,7 @@ export const VIEWS: ViewPreset[] = [
 		position: [ROOM.width / 2, 7800, ROOM.depth / 2 + 2400],
 		target: [ROOM.width / 2, 200, ROOM.depth / 2],
 		fov: 30,
-		wallMode: "cutaway",
+		wallMode: "xray",
 	},
 	{
 		id: "door",
@@ -324,7 +323,7 @@ export const VIEWS: ViewPreset[] = [
 		// you can see into the room.
 		position: [-2700, 4000, ROOM.depth + 3000],
 		target: [ROOM.width * 0.5, 900, ROOM.depth * 0.45],
-		wallMode: "dollhouse",
+		wallMode: "xray",
 	},
 	{
 		id: "shower",

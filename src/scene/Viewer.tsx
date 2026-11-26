@@ -2,14 +2,7 @@ import { Environment, Lightformer, OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
-import {
-	CUTAWAY,
-	DOLLHOUSE_OMIT,
-	ROOM,
-	VIEWS,
-	type ViewPreset,
-	type WallMode,
-} from "./config";
+import { ROOM, VIEWS, type ViewPreset, type WallMode } from "./config";
 import { Door } from "./Door";
 import { Fixtures, type FurnitureSet } from "./Fixtures";
 import { RoomShell } from "./RoomShell";
@@ -171,17 +164,10 @@ export function Scene({
 			<group>
 				<RoomShell
 					showWalls={wallMode !== "hidden"}
-					omit={wallMode === "dollhouse" ? DOLLHOUSE_OMIT : []}
-					cutaway={wallMode === "cutaway" ? CUTAWAY : undefined}
+					xray={wallMode === "xray"}
 				/>
 				<Fixtures furnitureSet={furnitureSet} />
-				<Door
-					open={doorOpen}
-					onToggle={onToggleDoor}
-					maxHeight={
-						wallMode === "cutaway" ? CUTAWAY : Number.POSITIVE_INFINITY
-					}
-				/>
+				<Door open={doorOpen} onToggle={onToggleDoor} />
 			</group>
 		</>
 	);

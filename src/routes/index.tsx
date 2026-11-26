@@ -96,11 +96,23 @@ const FURNITURE_ROWS: Row[] = [
 	},
 ];
 
-const WALL_MODES: Array<{ id: WallMode; label: string }> = [
-	{ id: "full", label: "Full height" },
-	{ id: "cutaway", label: "Cut-away" },
-	{ id: "dollhouse", label: "Dollhouse" },
-	{ id: "hidden", label: "Hidden" },
+const WALL_MODES: Array<{ id: WallMode; label: string; title: string }> = [
+	{
+		id: "full",
+		label: "Full height",
+		title: "Every wall, all the way up",
+	},
+	{
+		id: "xray",
+		label: "See-through",
+		title:
+			"Full height, but any wall you are looking at from outside is culled, so you can see in",
+	},
+	{
+		id: "hidden",
+		label: "Hidden",
+		title: "No walls at all",
+	},
 ];
 
 function BathroomPage() {
@@ -185,6 +197,7 @@ function BathroomPage() {
 								key={m.id}
 								type="button"
 								onClick={() => setWallMode(m.id)}
+								title={m.title}
 								className={`px-2 py-0.5 text-[11px] font-medium transition ${
 									wallMode === m.id
 										? "bg-slate-700 text-white"
