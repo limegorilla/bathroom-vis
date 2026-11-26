@@ -267,22 +267,36 @@ must(
 	`${SHOWER.trayHeight}mm`
 )
 
-/** Sampled quadrant outline in plan coords. */
+/**
+ * Tray outline: straight lead, quarter circle, straight lead.
+ *
+ * Mirrors `exposedPerimeter()` in Fixtures.tsx — the circle is tangent to both
+ * leads, so lead lengths come from the radius rather than being chosen.
+ */
 function showerPolygon(xOverride = SHOWER.x) {
-	const { y, width, length } = SHOWER
-	const cornerX = xOverride
-	const cornerY = y + length
-	const pts = [[cornerX, cornerY], [cornerX + width, cornerY]]
-	const n = 64
-	for (let i = 1; i <= n; i++) {
-		const t = (i / n) * (Math.PI / 2)
-		// Walk the ellipse backwards, from the door-wall end to the left-wall end
-		pts.push([cornerX + width * Math.sin(t), cornerY - length * Math.cos(t)])
+	const { y, width, length, radius } = SHOWER
+	const cx = xOverride + (width - radius)
+	const cy = y + (length - radius)
+	const pts = [[xOverride, y], [cx, y]]
+	for (let i = 1; i <= 48; i++) {
+		const t = -Math.PI / 2 + (i / 48) * (Math.PI / 2)
+		pts.push([cx + radius * Math.cos(t), cy + radius * Math.sin(t)])
 	}
+	pts.push([xOverride + width, y + length])
+	pts.push([xOverride, y + length])
 	return pts
 }
 
-const SHOWER_POLY = showerPolygon()
+must(
+	'curve radius is smaller than both tray sides',
+	SHOWER.radius < Math.min(SHOWER.width, SHOWER.length),
+	`R${SHOWER.radius} on ${SHOWER.width} x ${SHOWER.length}`
+)
+
+note(
+	'quadrant leads',
+	`${SHOWER.width - SHOWER.radius}mm across the door wall, ${SHOWER.length - SHOWER.radius}mm up the left wall`
+)
 
 const pointSegDist = (px, py, ax, ay, bx, by) => {
 	const vx = bx - ax
@@ -321,6 +335,7 @@ function clearanceAlongWalk(poly) {
 	return { min, at }
 }
 
+const SHOWER_POLY = showerPolygon()
 const walk = clearanceAlongWalk(SHOWER_POLY)
 
 must(
@@ -350,7 +365,7 @@ must(
 
 note(
 	'quadrant geometry',
-	`quarter ellipse, semi-axes ${SHOWER.width} x ${SHOWER.length}, tray ${SHOWER.trayHeight}mm high`
+	`R${SHOWER.radius} quarter circle, tangent to both leads, tray ${SHOWER.trayHeight}mm high`
 )
 
 // ---------------------------------------------------------------------------

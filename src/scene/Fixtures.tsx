@@ -233,79 +233,96 @@ function Post({
 	);
 }
 
-const GLASS_SEGMENTS = 48;
+const ARC_STEPS = 40;
 
 /**
- * Points along the tray's curved front, in plan coords.
+ * Exposed perimeter of the tray, walked from the left wall round to the door
+ * wall: straight lead, quarter circle, straight lead.
  *
- * The corner the tray sits in is at (x, y + length); the curve sweeps from the
- * end of the short side (across the door wall) round to the end of the long
- * side (up the left wall), as a quarter ellipse of semi-axes 900 and 1200.
- *
- * `inset` pulls the curve in towards the corner, which is how the glass ribbon
- * and the inner leaf of the sliding door are built.
+ * The circle is tangent to both leads, which is how these trays are actually
+ * drawn — so the lead lengths are derived from the radius rather than chosen.
+ * `inset` shrinks the radius, which is how the glass ribbon is built.
  */
-function frontCurve(inset = 0): Array<[number, number]> {
-	const { x, y, width, length } = SHOWER;
-	const a = width - inset;
-	const b = length - inset;
-	const cornerX = x;
-	const cornerY = y + length;
-	const points: Array<[number, number]> = [];
-	for (let i = 0; i <= GLASS_SEGMENTS; i++) {
-		const t = (i / GLASS_SEGMENTS) * (Math.PI / 2);
-		points.push([cornerX + a * Math.cos(t), cornerY - b * Math.sin(t)]);
+function exposedPerimeter(inset = 0): Array<[number, number]> {
+	const { x, y, width, length, radius } = SHOWER;
+	const r = radius - inset;
+	const leadAcrossDoorWall = width - radius;
+	const leadUpLeftWall = length - radius;
+
+	const centreX = x + leadAcrossDoorWall;
+	const centreY = y + leadUpLeftWall;
+
+	const pts: Array<[number, number]> = [
+		// Far end of the left-wall edge
+		[x, y],
+		// Lead perpendicular to the left wall
+		[centreX, y],
+	];
+
+	// Quarter circle, from straight "down" round to straight "right"
+	for (let i = 1; i <= ARC_STEPS; i++) {
+		const t = -Math.PI / 2 + (i / ARC_STEPS) * (Math.PI / 2);
+		pts.push([centreX + r * Math.cos(t), centreY + r * Math.sin(t)]);
 	}
-	return points;
+
+	// Lead down to the door wall
+	pts.push([x + width, y + length]);
+	return pts;
 }
 
-/** Extruded ribbon following the curved front, used for the glass. */
-function curvedRibbonGeometry(
-	outerInset: number,
-	thickness: number,
-	height: number,
-) {
-	const outer = frontCurve(outerInset);
-	const inner = frontCurve(outerInset + thickness)
-		.slice()
-		.reverse();
+/** Inward normals for a plan polyline, used to build the glass ribbon. */
+function inwardOffsets(pts: Array<[number, number]>, distance: number) {
+	return pts.map((p, i) => {
+		const prev = pts[Math.max(0, i - 1)];
+		const next = pts[Math.min(pts.length - 1, i + 1)];
+		const dx = next[0] - prev[0];
+		const dy = next[1] - prev[1];
+		const len = Math.hypot(dx, dy) || 1;
+		// Rotate the tangent by +90 degrees so it points into the tray
+		return [p[0] + (-dy / len) * distance, p[1] + (dx / len) * distance] as [
+			number,
+			number,
+		];
+	});
+}
+
+function ribbonGeometry(height: number, thickness: number, inset = 0) {
+	const outer = exposedPerimeter(inset);
+	const inner = inwardOffsets(outer, thickness);
 
 	const shape = new THREE.Shape();
 	shape.moveTo(outer[0][0], outer[0][1]);
 	for (const [px, py] of outer.slice(1)) shape.lineTo(px, py);
-	for (const [px, py] of inner) shape.lineTo(px, py);
+	for (const [px, py] of inner.slice().reverse()) shape.lineTo(px, py);
 	shape.closePath();
 
 	const geo = new THREE.ExtrudeGeometry(shape, {
 		depth: height,
 		bevelEnabled: false,
 	});
-	// Shape is (planX, planY); rotate so planY becomes world Z and the
-	// extrusion becomes vertical height.
 	geo.rotateX(Math.PI / 2);
 	geo.translate(-W / 2, height, -D / 2);
 	return geo;
 }
 
 /**
- * Quadrant shower: 1200 x 900 tray in the bottom-left corner with a curved
- * front, a gunmetal frame following that curve, and a sliding door.
+ * Quadrant shower: 1200 x 900 tray in the bottom-left corner, quarter-circle
+ * front with straight leads, gunmetal frame following the curve, sliding door.
  *
- * The sliding door is represented as two glass leaves at slightly different
- * radii, which is what a quadrant slider actually is — one panel running
- * outside the other.
+ * The sliding door is two glass leaves at slightly different radii, which is
+ * what a quadrant slider physically is — one panel running outside the other.
  */
 export function Shower() {
-	const { x, y, width, length, trayHeight, screenHeight, glassThickness } =
-		SHOWER;
+	const { x, y, length, trayHeight, screenHeight, glassThickness } = SHOWER;
+
+	const perimeter = useMemo(() => exposedPerimeter(0), []);
 
 	const trayGeometry = useMemo(() => {
 		const shape = new THREE.Shape();
-		shape.moveTo(x, y + length);
-		// Short side, along the door wall
-		shape.lineTo(x + width, y + length);
-		// Curved front, from the door-wall end back round to the left-wall end
-		for (const [px, py] of frontCurve(0)) shape.lineTo(px, py);
+		shape.moveTo(perimeter[0][0], perimeter[0][1]);
+		for (const [px, py] of perimeter.slice(1)) shape.lineTo(px, py);
+		// Close via the wall corner
+		shape.lineTo(x, y + length);
 		shape.closePath();
 
 		const geo = new THREE.ExtrudeGeometry(shape, {
@@ -315,18 +332,16 @@ export function Shower() {
 		geo.rotateX(Math.PI / 2);
 		geo.translate(-W / 2, trayHeight, -D / 2);
 		return geo;
-	}, []);
+	}, [perimeter]);
 
 	const glassGeometry = useMemo(
-		() => curvedRibbonGeometry(0, glassThickness, screenHeight),
+		() => ribbonGeometry(screenHeight, glassThickness),
 		[],
 	);
 	const leafGeometry = useMemo(
-		() => curvedRibbonGeometry(26, glassThickness, screenHeight - 60),
+		() => ribbonGeometry(screenHeight - 60, glassThickness, 30),
 		[],
 	);
-
-	const curve = frontCurve(0);
 
 	return (
 		<group>
@@ -334,8 +349,8 @@ export function Shower() {
 				<meshStandardMaterial color="#fbfbfa" roughness={0.25} />
 			</mesh>
 
-			{/* Waste, set into the corner of the tray */}
-			<mesh position={atPoint(x + 170, y + length - 170, trayHeight + 2)}>
+			{/* Waste, in the corner of the tray */}
+			<mesh position={atPoint(x + 150, y + length - 150, trayHeight + 2)}>
 				<cylinderGeometry args={[55, 55, 4, 24]} />
 				<meshStandardMaterial color="#cfd4d8" roughness={0.3} metalness={0.8} />
 			</mesh>
@@ -364,17 +379,18 @@ export function Shower() {
 				/>
 			</mesh>
 
-			{/* Gunmetal top rail tracing the curve */}
-			{curve.slice(0, -1).map((point, i) => {
-				const next = curve[i + 1];
+			{/* Gunmetal top rail tracing the perimeter */}
+			{perimeter.slice(0, -1).map((point, i) => {
+				const next = perimeter[i + 1];
 				const midX = (point[0] + next[0]) / 2;
 				const midY = (point[1] + next[1]) / 2;
+				const key = `rail-${midX.toFixed(1)}-${midY.toFixed(1)}`;
 				const dx = next[0] - point[0];
 				const dy = next[1] - point[1];
 				const len = Math.hypot(dx, dy);
 				return (
 					<mesh
-						key={`rail-${midX.toFixed(0)}-${midY.toFixed(0)}`}
+						key={key}
 						position={atPoint(midX, midY, trayHeight + screenHeight - 12)}
 						rotation={[0, -Math.atan2(dy, dx), 0]}
 					>
@@ -388,10 +404,10 @@ export function Shower() {
 				);
 			})}
 
-			{/* End posts, where the curve meets the walls */}
+			{/* End posts, where the perimeter meets the walls */}
 			<Post at={[x, y]} bottom={trayHeight} height={screenHeight} />
 			<Post
-				at={[x + width, y + length]}
+				at={[x + SHOWER.width, y + length]}
 				bottom={trayHeight}
 				height={screenHeight}
 			/>

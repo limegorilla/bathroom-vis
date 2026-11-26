@@ -64,14 +64,12 @@ export const ROOM = {
 };
 
 /**
- * Nuie "Linton" square single ended bath, SKU LSE1670FE — 1600 x 700mm.
+ * Nuie "Linton" square single ended bath — 1700 x 700mm (SKU LSE1770FE).
  *
- * NOTE: this is the variant the product page defaults to. The range also does
- * 1700 x 700 (LSE1770FE), 1700 x 750 and 1800 x 800, and you previously said
- * 1700 — so this is the one number most worth double-checking.
- * Change BATH_LENGTH and the notch follows automatically.
+ * Change BATH_LENGTH and the notch follows automatically, so the bath foot
+ * always butts the notch wall.
  */
-const BATH_LENGTH = 1600;
+const BATH_LENGTH = 1700;
 const BATH_WIDTH = 700;
 
 /**
@@ -230,6 +228,23 @@ export const SHOWER = {
 	width: TRAY_SHORT,
 	/** Up the left wall (y) — the long side */
 	length: TRAY_LONG,
+
+	/**
+	 * Radius of the curved front, taken off the manufacturer's setting-out
+	 * diagram rather than assumed.
+	 *
+	 * The front is a TRUE QUARTER CIRCLE, not an ellipse, and it is tangent to
+	 * the two free edges. That makes the straight leads fall out of the radius:
+	 *
+	 *   width  - radius = 260mm  across the door wall
+	 *   length - radius = 560mm  up the left wall
+	 *
+	 * Traced from the diagram, the straight leads read as 300mm and 550mm,
+	 * implying a radius of 600-650; fitting the arc alone implies ~720. The
+	 * drawing is not perfectly to scale, so 640 is the compromise and the one
+	 * number here worth confirming against the product drawing.
+	 */
+	radius: 640,
 	/**
 	 * Elle Right Hand Slimline quadrant tray, 1200 x 900 x 25mm.
 	 * The front is a quarter ellipse: 900mm across the door wall, 1200mm up
