@@ -216,7 +216,7 @@ export function FittedFurniture() {
 	return (
 		<group>
 			{RUNS.map((unit) => (
-				<Cabinet key={unit.key} unit={unit} />
+				<Cabinet key={unit.id} unit={unit} />
 			))}
 			<WallHungWC />
 			<BasinAndMirror />

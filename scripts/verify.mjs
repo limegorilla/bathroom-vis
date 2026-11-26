@@ -432,10 +432,42 @@ if (vanityUnit) {
 	)
 }
 
+// Each run has to sit on one line, or the front face steps.
+for (const orientation of ['left', 'far']) {
+	const run = RUNS.filter((u) => u.orientation === orientation)
+	const depths = [...new Set(run.map((u) => u.depth))]
+	must(
+		`${orientation} run sits on a single depth`,
+		depths.length === 1,
+		`${depths.join(', ')}mm`
+	)
+}
+
 must(
-	'deeper units form the corner',
-	RUNS.find((u) => u.orientation === 'far')?.depth === LEFT_RUN_DEPTH,
-	`far run starts with a ${LEFT_RUN_DEPTH}mm-deep unit flush to the left run's front face`
+	'both runs are the same depth',
+	LEFT_RUN_DEPTH === RUNS.find((u) => u.orientation === 'far')?.depth,
+	`left ${LEFT_RUN_DEPTH}mm vs far ${RUNS.find((u) => u.orientation === 'far')?.depth}mm — they meet flush in the corner`
+)
+
+must(
+	'no slimline units are used',
+	RUNS.every((u) => u.depth !== 207),
+	`slimline is 207mm; every unit here is ${LEFT_RUN_DEPTH}mm`
+)
+
+// The WC is meant to be the last thing in the far run, nearest the bath.
+const farRun = RUNS.filter((u) => u.orientation === 'far').sort((a, b) => a.x - b.x)
+const lastFar = farRun[farRun.length - 1]
+must(
+	'toilet unit is at the far end of the run',
+	lastFar?.product.kind === 'wc',
+	`${lastFar?.id} ends at x ${lastFar?.x + lastFar?.length}`
+)
+
+must(
+	'toilet unit clears the bath',
+	lastFar && lastFar.x + lastFar.length <= BATH.x,
+	`${lastFar ? BATH.x - (lastFar.x + lastFar.length) : '?'}mm between the run and the bath at x ${BATH.x}`
 )
 
 // The wall-hung pan is the thing that eats floor, so check it explicitly.

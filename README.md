@@ -137,33 +137,33 @@ estimated:
 | Unit | SKU | W | D | H |
 | --- | --- | --- | --- | --- |
 | Vanity 600 | 314732 | 600 | 307 | 820 |
-| Toilet unit 500 (slimline) | 314733 | 500 | 207 | 820 |
+| Toilet unit 500 (standard) | 314734 | 500 | 307 | 820 |
 | Base 250 (standard) | 314721 | 250 | 307 | 820 |
 | Base 600 (standard) | 314727 | 600 | 307 | 820 |
-| Base 300 (slimline) | 314722 | 300 | 207 | 820 |
 
-Note the depths: **standard is 307mm and slimline is 207mm.** This range is
-much shallower than a typical vanity, which matters a lot for the layout.
+**Standard depth is 307mm, slimline is 207mm.** The plan is entirely standard
+depth, so both runs sit on one line and meet flush in the corner with no step.
+The 207mm slimline units (SKUs 314733 toilet, 314722 base) are still in
+`products.ts` but unused — easy to reinstate if a slimline run is ever wanted.
 
-`src/scene/furniture.ts` builds the runs. Two things it does deliberately:
+`src/scene/furniture.ts` builds the runs. The filler is **computed, not typed**:
+the left run is whatever it is, and `LEFT_RUN_FILLER` absorbs the remainder so
+the vanity always lands exactly `FURNITURE.gapToShower` short of the shower.
+Change a unit and everything reflows.
 
-- **The deeper units form the corner.** The far run starts with the 307mm-deep
-  base 250, flush to the left run's front face, so the step down to 207mm depth
-  happens away from the corner instead of inside it.
-- **The filler is computed, not typed.** The left run is whatever it is, and
-  `LEFT_RUN_FILLER` absorbs the remainder so the vanity always lands exactly
-  `FURNITURE.gapToShower` short of the shower. Change a unit and everything
-  reflows.
-
-Current layout:
+Current layout, all 307mm deep:
 
 ```
-left  base600      y 40..640     (307 deep)
-left  vanity600    y 640..1240   (307 deep)  -> 100mm to the shower
-far   base250      x 407..657    (307 deep)  -> forms the corner
-far   wc500        x 657..1157   (207 deep)
-far   base300slim  x 1157..1457  (207 deep)
+left  base600      y 40..640
+left  vanity600    y 640..1240    -> 100mm to the shower
+far   base600      x 407..1007
+far   base250      x 1007..1257
+far   wc500        x 1257..1757   -> 113mm to the bath
 ```
+
+The toilet unit is deliberately last in the far run, so the WC sits at the far
+right, nearest the bath. Runs are declared as ordered lists of `{ id, product }`
+entries, so the same product can appear more than once (there are two base 600s).
 
 ## Swapping furniture sets
 

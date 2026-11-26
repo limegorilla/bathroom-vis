@@ -9,16 +9,18 @@ import { type Product, type ProductKey, WINSFORD } from "./products.ts";
  *   - the LEFT run is against the finished left wall, measured along +y from
  *     the far wall, and carries the vanity next to the shower
  *   - the FAR run is against the far wall, measured along +x, and carries the
- *     wall-hung WC
+ *     wall-hung WC at its far end, next to the bath
  *
- * The deeper (307mm standard) units form the corner, so the step from 307 to
- * 207 depth happens away from the corner rather than inside it. Change an order
- * below and everything downstream reflows — the filler absorbs the difference.
+ * Every unit is standard depth (307mm), so both runs sit on one line and meet
+ * flush in the corner with no step. Change an order below and everything
+ * downstream reflows — the filler absorbs the difference.
  */
 
 export type Orientation = "left" | "far";
 
 export type PlacedUnit = {
+	/** Unique per instance, so the same product can appear more than once */
+	id: string;
 	key: ProductKey;
 	product: Product;
 	orientation: Orientation;
@@ -47,18 +49,30 @@ export const FURNITURE = {
 	},
 } as const;
 
+type RunEntry = { id: string; product: ProductKey };
+
 /** Order along the left wall, starting at the far wall. */
-const LEFT_ORDER: ProductKey[] = ["base600", "vanity600"];
+const LEFT_ORDER: RunEntry[] = [
+	{ id: "left-base600", product: "base600" },
+	{ id: "left-vanity600", product: "vanity600" },
+];
 
-/** Order along the far wall, starting where the left run ends. */
-const FAR_ORDER: ProductKey[] = ["base250", "wc500", "base300slim"];
+/**
+ * Order along the far wall, starting where the left run ends. The toilet unit
+ * goes last so the WC ends up at the far right of the run, nearest the bath.
+ */
+const FAR_ORDER: RunEntry[] = [
+	{ id: "far-base600", product: "base600" },
+	{ id: "far-base250", product: "base250" },
+	{ id: "far-wc500", product: "wc500" },
+];
 
-const sum = (keys: ProductKey[]) =>
-	keys.reduce((total, k) => total + WINSFORD[k].width, 0);
+const sum = (run: RunEntry[]) =>
+	run.reduce((total, e) => total + WINSFORD[e.product].width, 0);
 
-/** Deepest unit in a run sets the front line. */
-const runDepth = (keys: ProductKey[]) =>
-	keys.reduce((d, k) => Math.max(d, WINSFORD[k].depth), 0);
+/** Every unit in a run must agree on depth, or the front line steps. */
+const runDepth = (run: RunEntry[]) =>
+	run.reduce((d, e) => Math.max(d, WINSFORD[e.product].depth), 0);
 
 export const LEFT_RUN_DEPTH = runDepth(LEFT_ORDER);
 export const LEFT_RUN_LENGTH = sum(LEFT_ORDER);
@@ -75,10 +89,11 @@ export function buildRuns(): PlacedUnit[] {
 
 	// Left run: width measures along +y, depth along +x.
 	let cursorY = LEFT_RUN_FILLER;
-	for (const key of LEFT_ORDER) {
-		const product = WINSFORD[key];
+	for (const entry of LEFT_ORDER) {
+		const product = WINSFORD[entry.product];
 		placed.push({
-			key,
+			id: entry.id,
+			key: entry.product,
 			product,
 			orientation: "left",
 			x: ROOM.serviceVoid,
@@ -91,10 +106,11 @@ export function buildRuns(): PlacedUnit[] {
 
 	// Far run: width measures along +x, depth along +y.
 	let cursorX = ROOM.serviceVoid + LEFT_RUN_DEPTH;
-	for (const key of FAR_ORDER) {
-		const product = WINSFORD[key];
+	for (const entry of FAR_ORDER) {
+		const product = WINSFORD[entry.product];
 		placed.push({
-			key,
+			id: entry.id,
+			key: entry.product,
 			product,
 			orientation: "far",
 			x: cursorX,

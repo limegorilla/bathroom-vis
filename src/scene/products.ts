@@ -34,7 +34,19 @@ export const WINSFORD = {
 		depth: 307,
 		...COMMON,
 	},
+	/**
+	 * Standard-depth toilet unit. Chosen over the 207mm slimline version
+	 * (SKU 314733) so the whole far run sits on one line.
+	 */
 	wc500: {
+		sku: "314734",
+		kind: "wc",
+		label: "Winsford toilet unit 500 (standard)",
+		width: 500,
+		depth: 307,
+		...COMMON,
+	},
+	wc500slim: {
 		sku: "314733",
 		kind: "wc",
 		label: "Winsford toilet unit 500 (slimline)",
@@ -60,6 +72,8 @@ export const WINSFORD = {
 	},
 	base300slim: {
 		sku: "314722",
+		// Not used: the plan is all standard depth. Kept so it is easy to
+		// reinstate if a slimline run is ever wanted.
 		kind: "base",
 		label: "Winsford base unit 300 (slimline)",
 		width: 300,
