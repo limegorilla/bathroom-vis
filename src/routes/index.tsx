@@ -9,14 +9,13 @@ import {
 	STACK,
 	VANITY,
 	VIEWS,
+	type WallMode,
 	WC,
 	WINDOWS,
 } from "../scene/config";
 import { Viewer } from "../scene/Viewer";
 
 export const Route = createFileRoute("/")({ component: BathroomPage });
-
-type WallMode = "full" | "cutaway" | "hidden";
 
 /** R3F cannot render during SSR, so gate the canvas behind client mount. */
 function useMounted() {
@@ -28,7 +27,16 @@ function useMounted() {
 type Row = { label: string; value: string; note?: string };
 
 const SHELL_ROWS: Row[] = [
-	{ label: "Room width", value: `${ROOM.width} mm` },
+	{ label: "Structural width", value: `${ROOM.width} mm` },
+	{
+		label: "Left service void",
+		value: `${ROOM.serviceVoid} mm`,
+	},
+	{
+		label: "Finished width",
+		value: `${ROOM.finishedWidth} mm`,
+		note: `-${ROOM.serviceVoid}`,
+	},
 	{ label: "Room depth", value: `${ROOM.depth} mm` },
 	{ label: "Ceiling", value: `${ROOM.ceiling} mm` },
 	{
@@ -45,8 +53,16 @@ const WINDOW_ROWS: Row[] = WINDOWS.map((w) => ({
 }));
 
 const DOOR_ROWS: Row[] = [
-	{ label: "Opening", value: `${DOOR.width} × ${DOOR.height} mm` },
-	{ label: "Hinged on", value: `${DOOR.hinge} jamb`, note: "forced" },
+	{
+		label: "Leaf",
+		value: `${DOOR.leaf.width} × ${DOOR.leaf.height} × ${DOOR.leaf.thickness}`,
+	},
+	{
+		label: "Opening",
+		value: `${DOOR.openingWidth} × ${DOOR.openingHeight} mm`,
+	},
+	{ label: "Opening starts at", value: `x ${DOOR.x} mm` },
+	{ label: "Hinged on", value: `${DOOR.hinge} jamb` },
 	{ label: "Swings", value: "inward, 90°" },
 ];
 
@@ -59,7 +75,7 @@ const FIXTURE_ROWS: Row[] = [
 	{
 		label: "Shower",
 		value: `${SHOWER.width} × ${SHOWER.length} mm`,
-		note: `screen ${SHOWER.screenHeight}?`,
+		note: `chamfer ${SHOWER.chamfer}?`,
 	},
 	{ label: "Vanity", value: `${VANITY.width} × ${VANITY.depth} mm` },
 	{ label: "WC", value: `${WC.width} × ${WC.depth} mm` },
@@ -68,6 +84,7 @@ const FIXTURE_ROWS: Row[] = [
 const WALL_MODES: Array<{ id: WallMode; label: string }> = [
 	{ id: "full", label: "Full height" },
 	{ id: "cutaway", label: "Cut-away" },
+	{ id: "dollhouse", label: "Dollhouse" },
 	{ id: "hidden", label: "Hidden" },
 ];
 
@@ -78,13 +95,13 @@ function BathroomPage() {
 
 	// Each preset suggests a wall mode, but you can override it.
 	const [wallMode, setWallMode] = useState<WallMode>(
-		VIEWS[0].cutaway ? "cutaway" : "full",
+		VIEWS[0].wallMode ?? "full",
 	);
 
 	const [doorOpen, setDoorOpen] = useState(false);
 
 	useEffect(() => {
-		setWallMode(preset.cutaway ? "cutaway" : "full");
+		setWallMode(preset.wallMode ?? "full");
 	}, [preset]);
 
 	return (
@@ -173,21 +190,25 @@ function BathroomPage() {
 						</h2>
 						<ol className="mt-2 list-decimal space-y-2 pl-4 text-xs leading-relaxed text-slate-600">
 							<li>
-								Shower read as 900mm along the door wall × 1300mm up the left
-								wall. Your planner shows a quadrant tray, so 1300 may be the
-								screen height instead.
-							</li>
-							<li>
-								Bath reads 1700mm long along the right wall (you wrote “700w
-								1700h”).
+								The 100mm service void costs 100mm of finished width and leaves
+								only ~116mm on the door-to-basin walk. Fixing that needs the
+								basin to move, not a bigger chamfer.
 							</li>
 							<li>
 								Fitted furniture not modelled yet — WC and vanity are still the
 								standalone units, in their old positions.
 							</li>
 							<li>
+								Bath reads 1700mm long along the right wall (you wrote “700w
+								1700h”).
+							</li>
+							<li>
 								External wall thickness assumed 300mm, to give the 190mm reveal
 								you measured.
+							</li>
+							<li>
+								Door hinged right, so the open leaf parks 101mm off the radiator
+								wall. Hinging left frees it.
 							</li>
 						</ol>
 					</section>

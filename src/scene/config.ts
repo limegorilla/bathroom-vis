@@ -37,6 +37,30 @@ export const ROOM = {
 	wallThickness: 120,
 	/** External wall, i.e. the window wall. Must exceed WINDOW_DETAIL.reveal. */
 	externalWallThickness: 300,
+
+	/**
+	 * Service build-up on the left wall.
+	 *
+	 * This is a new stud wall built off the structural wall, carrying the shower
+	 * pipework, a concealed valve body, tile backer and tile. The finished, tiled
+	 * face is at x = `serviceVoid` — so the room loses this much usable width and
+	 * everything hung on the left wall moves right by the same amount.
+	 *
+	 * 100mm is the smallest depth that takes a concealed thermostatic valve body
+	 * (typically 70-90mm) plus vertical 15mm runs and a 22mm supply:
+	 *
+	 *   75mm CLS stud + 12.5mm tile backer + ~12mm adhesive and tile = ~100mm
+	 *
+	 * Below that you are limited to surface-mounted or bar valves, which is a
+	 * different design decision, not a saving. Above it you lose room width for
+	 * nothing. See the sensitivity table in `pnpm verify` for what it costs.
+	 */
+	serviceVoid: 100,
+
+	/** Usable width between finished surfaces. */
+	get finishedWidth() {
+		return this.width - this.serviceVoid;
+	},
 };
 
 /**
@@ -67,25 +91,56 @@ export const STACK = {
 	y: 0,
 };
 
-/** Doorway in the door wall (y = ROOM.depth). */
+/**
+ * Doorway in the door wall (y = ROOM.depth).
+ *
+ * Sized for a 1981 x 610 x 35mm leaf — the restricted-space size, deliberately
+ * chosen over the 762mm (2'6") default to buy back wall on both sides.
+ *
+ * A 610 leaf takes a 686mm lining kit, which is the "610/686" pairing the door
+ * merchants list: 610 leaf + 2 x (35 lining + 3 gap) = 686.
+ */
 export const DOOR = {
-	/** Distance from the left wall to the near edge of the opening */
-	x: 900,
-	width: 800,
-	/** Opening height. ASSUMED standard UK internal door. */
-	height: 1980,
+	/** Standard lining kit to suit a 610mm leaf. */
+	openingWidth: 686,
+	/** Standard lining kit height, i.e. the structural opening. */
+	openingHeight: 2032,
+
+	/** 1981 x 610 x 35 */
+	leaf: { width: 610, height: 1981, thickness: 35 },
+
+	/** Gap between the leaf and the lining, each side and at the head. */
+	gap: 3,
+	/** Height of the leaf off the finished floor. */
+	floorGap: 10,
+
 	/**
-	 * Which jamb the door is hinged on. Looking in from outside the room:
+	 * Clear wall left between the opening and the notch return wall, so the
+	 * architrave has something to land on. The opening is pushed as far right
+	 * as this allows — which is the whole point of going down to a 610 leaf.
+	 */
+	returnToNotch: 80,
+
+	/** Derived: opening pushed right until only `returnToNotch` is left. */
+	get x() {
+		return NOTCH.x - this.returnToNotch - this.openingWidth;
+	},
+
+	/**
+	 * Which jamb the leaf is hinged on, looking in from outside the room:
 	 * 'left' is the shower side, 'right' is the notch side.
 	 *
-	 * Forced to 'right' by geometry — a left hinge would swing straight into
-	 * the shower enclosure, which sits flush with that jamb.
+	 * With an 800mm door and no wall return this was forced to 'right'. At 610
+	 * wide and shifted right, a left hinge is viable again — see `pnpm verify`.
 	 */
 	hinge: "right" as "left" | "right",
 	/** Hangs inward, into the room. */
 	opensInward: true,
-	leafThickness: 40,
 };
+
+/** Lining thickness implied by the opening and the leaf. */
+export const DOOR_LINING =
+	(DOOR.openingWidth - DOOR.leaf.width - 2 * DOOR.gap) / 2;
 
 /**
  * Windows are all on the far wall (y = 0), opposite the door.
@@ -145,16 +200,25 @@ export const BATH = {
 };
 
 export const SHOWER = {
-	/** Bottom-left corner: against the left wall and the door wall */
-	x: 0,
+	/** Bottom-left corner: against the finished left wall and the door wall */
+	x: ROOM.serviceVoid,
 	y: ROOM.depth - 1300,
 	/** Along the door wall (x) */
 	width: 900,
 	/** Up the left wall (y) */
 	length: 1300,
 	trayHeight: 45,
-	/** ASSUMED — "1300" may have been this. Flagged for confirmation. */
 	screenHeight: 1900,
+
+	/**
+	 * The free-standing corner of the tray — the one pointing into the room at
+	 * (width, y) — is cut off on the diagonal.
+	 *
+	 * This is what opens up the walk from the door to the basin: that corner
+	 * sits almost exactly on the straight line between the two, so it is the
+	 * obstacle you are squeezing past.
+	 */
+	chamfer: 300,
 };
 
 export const WC = {
@@ -169,8 +233,8 @@ export const WC = {
 };
 
 export const VANITY = {
-	/** Against the left wall, north of the shower */
-	x: 0,
+	/** Against the finished left wall, north of the shower */
+	x: ROOM.serviceVoid,
 	y: 250,
 	/** Projection from the left wall */
 	depth: 450,
@@ -209,6 +273,15 @@ export type WallId =
 	| "notchReturn"
 	| "notchFace";
 
+/**
+ * How the shell is drawn. These are mutually exclusive on purpose: "full
+ * height" has to mean *all* walls, or the control lies about what it does.
+ */
+export type WallMode = "full" | "cutaway" | "hidden" | "dollhouse";
+
+/** Walls left out in dollhouse mode, so you can see in from the usual angle. */
+export const DOLLHOUSE_OMIT: WallId[] = ["door", "left"];
+
 export type ViewPreset = {
 	id: string;
 	label: string;
@@ -216,10 +289,8 @@ export type ViewPreset = {
 	position: [number, number, number];
 	target: [number, number, number];
 	fov?: number;
-	/** Walls left out of this view so the camera can see in. */
-	omit?: WallId[];
-	/** Lower the walls to CUTAWAY height for a dollhouse read. */
-	cutaway?: boolean;
+	/** Wall mode this view starts in. The header control overrides it. */
+	wallMode?: WallMode;
 };
 
 /** Eye height used for all standing viewpoints. */
@@ -237,12 +308,12 @@ export const VIEWS: ViewPreset[] = [
 		position: [ROOM.width / 2, 7800, ROOM.depth / 2 + 2400],
 		target: [ROOM.width / 2, 200, ROOM.depth / 2],
 		fov: 30,
-		cutaway: true,
+		wallMode: "cutaway",
 	},
 	{
 		id: "door",
 		label: "Standing in the doorway",
-		position: [DOOR.x + DOOR.width / 2, EYE, ROOM.depth - 150],
+		position: [DOOR.x + DOOR.openingWidth / 2, EYE, ROOM.depth - 150],
 		target: [ROOM.width * 0.3, 850, 250],
 		fov: 62,
 	},
@@ -253,7 +324,7 @@ export const VIEWS: ViewPreset[] = [
 		// you can see into the room.
 		position: [-2700, 4000, ROOM.depth + 3000],
 		target: [ROOM.width * 0.5, 900, ROOM.depth * 0.45],
-		omit: ["door", "left"],
+		wallMode: "dollhouse",
 	},
 	{
 		id: "shower",

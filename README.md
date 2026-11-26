@@ -105,25 +105,112 @@ Click the door leaf in the 3D view, or use the **Open door** button in the heade
 It is hinged on one jamb and swings inward through 90°, and the swept quadrant is
 drawn on the floor so the swing can be judged against what is near it.
 
-The hinge side is `DOOR.hinge` in `config.ts`. It is currently forced to `right`:
-a left hinge would swing straight into the shower enclosure, which sits flush with
-that jamb. Flip it and `pnpm verify` will tell you what it collides with.
+The leaf is a **1981 × 610 × 35mm** (2'0") door in a 686mm lining, which is the
+"610/686" pairing the merchants list:
+
+```
+610 leaf + 2 x (35 lining + 3 gap) = 686 opening
+```
+
+`DOOR.returnToNotch` is the clear wall left between the opening and the notch
+return wall, to land the architrave on. The opening is pushed as far right as
+that allows, which is the whole reason for going down to a 610 leaf.
+
+The hinge side is `DOOR.hinge` in `config.ts`. `pnpm verify` prints the numbers
+for **both** hinge sides every run, so the choice can be made on evidence:
+
+```
+info  hinge option — right   opens toward the notch: 101mm clear when open...
+info  hinge option — left    opens toward the shower: 225mm clear when open...
+```
 
 The door is also drawn clamped to `CUTAWAY` height in cut-away mode, and the
 leaf gets a floor-projected line — a 40mm leaf viewed from directly above is
 otherwise almost invisible against a pale floor.
 
+## The left-wall service void
+
+`ROOM.serviceVoid` is a new stud wall built off the structural left wall,
+carrying the shower pipework, a concealed valve body, tile backer and tile. The
+finished face is at `x = serviceVoid`, so:
+
+- everything hung on the left wall (shower, vanity, mirror) moves right by it
+- the room loses that much usable width (`ROOM.finishedWidth`)
+- the shower is pushed toward the door opening
+
+It is set to **100mm**, and that number is doubly constrained rather than
+picked:
+
+```
+75mm CLS stud + 12.5mm tile backer + ~12mm adhesive and tile = ~100mm
+```
+
+and
+
+```
+100mm  >= 90mm   minimum for a concealed thermostatic valve body
+100mm  <= 104mm  cap imposed by the wall return beside the door
+```
+
+So the valve sets the floor and the door sets the ceiling, and they meet with
+4mm to spare. `pnpm verify` prints the trade-off either side of it:
+
+```
+info  service void trade-off    0mm: return 204  walk 211
+                               50mm: return 154  walk 164
+                               75mm: return 129  walk 140
+                              100mm: return 104  walk 116 <-
+                              125mm: return  79! walk  92
+                              150mm: return  54! walk  68
+```
+
+Note what the void does to the walk: it costs 95mm of clearance on the
+door-to-basin route, which is more than the chamfer ever bought.
+
+## The shower
+
+A 900 x 1300 corner tray in the bottom-left, glazed on the three exposed faces:
+the face toward the basin, the chamfer, and the room-facing face which carries
+the door.
+
+The free-standing corner — the only one not tucked into a wall — is cut off on
+the diagonal (`SHOWER.chamfer`). That corner sits almost exactly on the straight
+line from the doorway to the basin, which is why it is the thing you squeeze
+past.
+
+Chamfer size is a trade-off between tray area and circulation, so `pnpm verify`
+prints the curve rather than asserting a value:
+
+```
+info  chamfer sensitivity   0mm: 118mm  100mm: 149mm  150mm: 165mm  200mm: 180mm
+                            250mm: 196mm  300mm: 211mm <- configured  400mm: 242mm
+                            500mm: 273mm
+```
+
+Note how flat that is past ~300mm: another 200mm of corner cut buys 62mm of
+walking clearance. If the walk needs to be comfortable, the lever is the basin
+position or the room width, not the chamfer.
+
 ## Wall modes
 
-The `Walls` control in the header has three settings, because "full height" and
+The `Walls` control in the header has four settings, because "full height" and
 "can actually see the room" are in tension:
 
-- **Full height** — accurate. Stand in it, check sight lines and headroom.
-- **Cut-away** — everything vertical cut to `CUTAWAY` (1150mm). How a dollhouse
-  model reads from above. Default for the plan view.
+- **Full height** — every wall, accurate. Stand in it, check sight lines.
+- **Cut-away** — walls cut to `CUTAWAY` (1150mm). How a model reads from above.
+  The window wall and its openings stay full height so the windows remain
+  readable.
+- **Dollhouse** — omits the two near walls (`DOLLHOUSE_OMIT`), so you look in
+  from the standard front-left angle with everything at full height. Default for
+  the corner view.
 - **Hidden** — fastest way to reason about plan relationships.
 
-Presets suggest a mode; the control overrides it.
+Presets suggest a mode via `VIEWS[].wallMode`; the control overrides it.
+
+These are mutually exclusive by design. Wall omission used to live on the
+*preset* rather than the mode, which meant selecting "Full height" while on the
+corner view silently left two walls out. If you add a preset, set `wallMode` — do
+not add a separate mechanism.
 
 ## Current state
 

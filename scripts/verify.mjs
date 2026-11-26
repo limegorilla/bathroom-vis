@@ -135,36 +135,6 @@ must(
 )
 
 // ---------------------------------------------------------------------------
-// Openings
-// ---------------------------------------------------------------------------
-
-must(
-	'door opening sits within the door wall',
-	DOOR.x >= 0 && DOOR.x + DOOR.width <= NOTCH.x,
-	`spans x ${DOOR.x}..${DOOR.x + DOOR.width}, wall ends at ${NOTCH.x}`,
-)
-
-must(
-	'door opening clears the ceiling',
-	DOOR.height <= ROOM.ceiling,
-	`${DOOR.height}mm opening`,
-)
-
-const doorRightJambToNotch = NOTCH.x - (DOOR.x + DOOR.width)
-should(
-	'usable wall between the door jamb and the notch corner',
-	doorRightJambToNotch >= 300,
-	`${doorRightJambToNotch}mm — too narrow for a door lining plus anything useful`,
-)
-
-const showerToDoorJamb = SHOWER.x + SHOWER.width - DOOR.x
-should(
-	'wall return beside the door on the shower side',
-	showerToDoorJamb < 0,
-	`${showerToDoorJamb}mm — the shower enclosure is flush with the door opening`,
-)
-
-// ---------------------------------------------------------------------------
 // Fixtures
 // ---------------------------------------------------------------------------
 
@@ -232,64 +202,320 @@ const vanityToWc = WC.x - (VANITY.x + VANITY.depth)
 should('standing room at the basin', vanityToWc >= 600, `${vanityToWc}mm`)
 
 // ---------------------------------------------------------------------------
-// Door swing
+// Left-wall service void
 // ---------------------------------------------------------------------------
 
-const SWING_R = DOOR.width
-const hingeX = DOOR.hinge === 'right' ? DOOR.x + DOOR.width : DOOR.x
-const hingeY = ROOM.depth
+const VOID = ROOM.serviceVoid
 
-/**
- * Does a rect intersect the quarter disc swept by the door leaf?
- *
- * Clip the rect to the quadrant's bounding box first, then measure to the
- * hinge. If the closest point is inside the radius, the leaf hits it.
- */
-function swingClash(rect) {
-	const qx0 = Math.min(rect.x, hingeX)
-	const qx1 = Math.min(rect.right, hingeX)
-	const qy0 = rect.y
-	const qy1 = Math.min(rect.bottom, hingeY)
-	if (qx1 <= qx0 || qy1 <= qy0) return null
-
-	const cx = Math.max(qx0, Math.min(hingeX, qx1))
-	const cy = Math.max(qy0, Math.min(hingeY, qy1))
-	const d = Math.hypot(cx - hingeX, cy - hingeY)
-	return { d, inside: d < SWING_R - 0.5 }
-}
-
-note(
-	'door hinge',
-	`${DOOR.hinge} jamb at x=${hingeX}, swinging ${DOOR.opensInward ? 'inward' : 'outward'}, radius ${SWING_R}mm`
+must(
+	'service void is deep enough for pipework',
+	VOID >= 60,
+	`${VOID}mm for vertical runs`
 )
 
-for (const f of FIXTURES) {
-	const clash = swingClash(f)
-	if (!clash) continue
-	must(
-		`door swing clears ${f.id}`,
-		!clash.inside,
-		`closest approach ${Math.round(clash.d)}mm vs ${SWING_R}mm radius`
+must(
+	'service void takes a concealed valve body',
+	VOID >= 90,
+	`${VOID}mm; concealed bodies are typically 70-90mm`
+)
+
+must(
+	'service void leaves a usable room width',
+	ROOM.finishedWidth >= 2000,
+	`${ROOM.finishedWidth}mm finished width (was ${ROOM.width}mm)`
+)
+
+/** Clear wall between the shower and the door opening, for a given void depth. */
+function doorSideReturn(voidDepth) {
+	return DOOR.x - (voidDepth + SHOWER.width)
+}
+
+must(
+	'wall return beside the door survives the service void',
+	doorSideReturn(VOID) >= 100,
+	`${Math.round(doorSideReturn(VOID))}mm with a ${VOID}mm void ` +
+		`(was ${Math.round(doorSideReturn(0))}mm)`
+)
+
+// ---------------------------------------------------------------------------
+// Shower — the chamfered corner, and what it is for
+// ---------------------------------------------------------------------------
+
+const CH = SHOWER.chamfer;
+
+must(
+	'chamfer is smaller than both tray sides',
+	CH > 0 && CH < Math.min(SHOWER.width, SHOWER.length),
+	`${CH}mm corner cut on a ${SHOWER.width} x ${SHOWER.length} tray`
+)
+
+/** Tray perimeter in plan coords, with or without the chamfer. */
+function showerPolygon(chamfer, voidDepth = VOID) {
+	const x = voidDepth;
+	const y = SHOWER.y;
+	const w = SHOWER.width;
+	const len = SHOWER.length;
+	if (chamfer === 0) {
+		return [
+			[x, y],
+			[x + w, y],
+			[x + w, y + len],
+			[x, y + len],
+		];
+	}
+	return [
+		[x, y],
+		[x + w - chamfer, y],
+		[x + w, y + chamfer],
+		[x + w, y + len],
+		[x, y + len],
+	];
+}
+
+const pointSegDist = (px, py, ax, ay, bx, by) => {
+	const vx = bx - ax;
+	const vy = by - ay;
+	const l2 = vx * vx + vy * vy;
+	let t = l2 === 0 ? 0 : ((px - ax) * vx + (py - ay) * vy) / l2;
+	t = Math.max(0, Math.min(1, t));
+	return Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
+};
+
+function pointToPolygon(px, py, poly) {
+	let min = Infinity;
+	for (let i = 0; i < poly.length; i++) {
+		const [ax, ay] = poly[i];
+		const [bx, by] = poly[(i + 1) % poly.length];
+		min = Math.min(min, pointSegDist(px, py, ax, ay, bx, by));
+	}
+	return min;
+}
+
+// The route you actually walk: from the middle of the doorway to the middle of
+// the basin. Sample it and take the worst clearance.
+const walkFrom = [DOOR.x + DOOR.openingWidth / 2, ROOM.depth]
+const walkTo = [VANITY.depth + 350, VANITY.y + VANITY.width / 2]
+
+function clearanceAlongWalk(chamfer, voidDepth = VOID) {
+	const poly = showerPolygon(chamfer, voidDepth);
+	let min = Infinity;
+	let at = null;
+	for (let t = 0; t <= 1; t += 0.005) {
+		const px = walkFrom[0] + (walkTo[0] - walkFrom[0]) * t;
+		const py = walkFrom[1] + (walkTo[1] - walkFrom[1]) * t;
+		const d = pointToPolygon(px, py, poly);
+		if (d < min) {
+			min = d;
+			at = [px, py];
+		}
+	}
+	return { min, at };
+}
+
+const withoutChamfer = clearanceAlongWalk(0);
+const withChamfer = clearanceAlongWalk(CH);
+
+must(
+	'door-to-basin walk does not pass through the shower',
+	withChamfer.min > 0,
+	`closest approach ${Math.round(withChamfer.min)}mm at (${Math.round(withChamfer.at[0])}, ${Math.round(withChamfer.at[1])})`
+)
+
+must(
+	'the chamfer does not make the walk worse',
+	withChamfer.min >= withoutChamfer.min,
+	`${Math.round(withoutChamfer.min)}mm square corner -> ${Math.round(withChamfer.min)}mm chamfered`
+)
+
+should(
+	'comfortable clearance on the door-to-basin walk',
+	withChamfer.min >= 250,
+	`${Math.round(withChamfer.min)}mm at a ${SHOWER.chamfer}mm chamfer`
+)
+
+note(
+	'walk from door to basin',
+	`${Math.round(Math.hypot(walkTo[0] - walkFrom[0], walkTo[1] - walkFrom[1]))}mm long, ` +
+		`narrowest point ${Math.round(withChamfer.min)}mm from the shower`
+)
+
+note(
+	'chamfer geometry',
+	`diagonal ${Math.round(Math.hypot(CH, CH))}mm, removes ${Math.round((CH * CH) / 2)}mm² of tray`
+)
+
+// Chamfer size is a judgement call, so show the curve rather than assert one.
+{
+	const options = [0, 100, 150, 200, 250, 300, 350, 400, 500]
+	const rows = options.map((c) => {
+		const { min } = clearanceAlongWalk(c)
+		const mark = c === CH ? ' <- configured' : ''
+		return `${c}mm:${String(Math.round(min)).padStart(4)}mm${mark}`
+	})
+	note('chamfer sensitivity', rows.join('  '))
+}
+
+// The real decision. Void depth trades pipe capacity against the wall return
+// beside the door, and drags the shower across the door-to-basin walk.
+{
+	const options = [0, 50, 75, 100, 125, 150]
+	const rows = options.map((v) => {
+		const ret = doorSideReturn(v)
+		const walk = clearanceAlongWalk(CH, v).min
+		const mark = v === VOID ? ' <-' : ''
+		const flag = ret < 100 ? '!' : ' '
+		return `${String(v).padStart(3)}mm: return ${String(Math.round(ret)).padStart(3)}${flag} walk ${String(
+			Math.round(walk),
+		).padStart(3)}${mark}`
+	})
+	note('service void trade-off', rows.join('  '))
+	note(
+		'service void is doubly constrained',
+		`needs >= 90mm for a concealed valve and must leave >= 100mm beside the door, ` +
+			`which caps it at ${Math.round(doorSideReturn(0) - 100)}mm. 100mm sits inside both.`,
 	)
 }
 
-// The leaf, standing wide open at 90°, occupies a band from the hinge across
-// the room. Near-side face is what matters for walking past it.
-const openLeafX = hingeX - SWING_R
-const openLeafToNotch = NOTCH.x - (hingeX + DOOR.leafThickness / 2)
-should(
-	'an open door does not jam against the notch wall',
-	openLeafToNotch >= 300,
-	`${Math.round(openLeafToNotch)}mm from the notch return wall when fully open`
+// ---------------------------------------------------------------------------
+// Door
+// ---------------------------------------------------------------------------
+
+const LEAF = DOOR.leaf;
+const LINING = (DOOR.openingWidth - LEAF.width - 2 * DOOR.gap) / 2;
+
+must(
+	'leaf fits inside the opening',
+	LEAF.width + 2 * (LINING + DOOR.gap) === DOOR.openingWidth,
+	`${LEAF.width} leaf + 2 x (${LINING} lining + ${DOOR.gap} gap) = ${DOOR.openingWidth}`
 )
 
-// Closed, the leaf's free edge meets whatever is beside the opening.
-const closedFreeEdge = DOOR.hinge === 'right' ? DOOR.x : DOOR.x + DOOR.width
-const stackEdge = SHOWER.x + SHOWER.width
+must(
+	'opening height clears the ceiling',
+	DOOR.openingHeight <= ROOM.ceiling,
+	`${DOOR.openingHeight}mm opening, ${ROOM.ceiling}mm ceiling`
+)
+
+must(
+	'opening sits within the door wall',
+	DOOR.x >= 0 && DOOR.x + DOOR.openingWidth <= NOTCH.x,
+	`spans x ${DOOR.x}..${DOOR.x + DOOR.openingWidth}, wall ends at ${NOTCH.x}`
+)
+
+// The notch cannot shrink in x: its width is set by the bath, and its wall is
+// the continuation of the bath's outer face.
+must(
+	'notch is at least as wide as the bath',
+	NOTCH.width >= BATH.width,
+	`notch ${NOTCH.width}mm vs bath ${BATH.width}mm — the notch wall lines up with the bath face`
+)
+
+const showerSide = DOOR.x - (SHOWER.x + SHOWER.width)
 should(
-	'wall return between the closed door and the shower',
-	Math.abs(closedFreeEdge - stackEdge) > 60,
-	`${Math.round(closedFreeEdge - stackEdge)}mm — the leaf's free edge meets the shower enclosure`
+	'wall return between the shower and the opening',
+	showerSide >= 100,
+	`${showerSide}mm available for the casing`
+)
+
+// ---------------------------------------------------------------------------
+// Door swing — evaluated for BOTH hinge sides, so the choice is made on numbers
+// ---------------------------------------------------------------------------
+
+const D = ROOM.depth;
+
+function geometryFor(side) {
+	const hingeRight = side === 'right';
+	const hingePlanX = hingeRight
+		? DOOR.x + DOOR.openingWidth - LINING - DOOR.gap
+		: DOOR.x + LINING + DOOR.gap;
+	const leafFreeEdge = hingePlanX + (hingeRight ? -LEAF.width : LEAF.width);
+	// Where the leaf ends up standing when open 90 degrees.
+	const openNear = hingePlanX - LEAF.thickness / 2;
+	const openFar = hingePlanX + LEAF.thickness / 2;
+	return { hingeRight, hingePlanX, leafFreeEdge, openNear, openFar };
+}
+
+/** Does a rect intersect the quarter disc swept by the leaf? */
+function swingClash(rect, g) {
+	const qx0 = g.hingeRight ? rect.x : Math.max(rect.x, g.hingePlanX);
+	const qx1 = g.hingeRight ? Math.min(rect.right, g.hingePlanX) : rect.right;
+	const qy0 = rect.y;
+	const qy1 = Math.min(rect.bottom, D);
+	if (qx1 <= qx0 || qy1 <= qy0) return null;
+
+	const cx = Math.max(qx0, Math.min(g.hingePlanX, qx1));
+	const cy = Math.max(qy0, Math.min(D, qy1));
+	const d = Math.hypot(cx - g.hingePlanX, cy - D);
+	return { d, inside: d < LEAF.width - 0.5 };
+}
+
+const swings = {}
+
+for (const side of ['right', 'left']) {
+	const g = geometryFor(side);
+	const blocking = []
+
+	for (const f of FIXTURES) {
+		const clash = swingClash(f, g);
+		if (clash?.inside) blocking.push(`${f.id} at ${Math.round(clash.d)}mm`)
+	}
+
+	const openToNotch = NOTCH.x - g.openFar;
+	const openToShower = g.openNear - (SHOWER.x + SHOWER.width);
+	// The free edge is the side of the doorway that has no hinge, so it is the
+	// one that meets whatever the opening is pushed up against.
+	const closedReturn = g.hingeRight
+		? g.leafFreeEdge - (SHOWER.x + SHOWER.width)
+		: NOTCH.x - g.leafFreeEdge;
+
+	swings[side] = {
+		blocking,
+		openToNotch: Math.round(openToNotch),
+		openToShower: Math.round(openToShower),
+		closedReturn: Math.round(closedReturn)
+	}
+}
+
+const active = swings[DOOR.hinge]
+
+must(
+	`configured ${DOOR.hinge} hinge does not swing into a fixture`,
+	active.blocking.length === 0,
+	active.blocking.length ? active.blocking.join(', ') : `radius ${LEAF.width}mm is clear`
+)
+
+// Opening 90 degrees must not drive the leaf into a wall.
+const tightest = DOOR.hinge === 'right' ? active.openToNotch : active.openToShower
+const tightestWhat = DOOR.hinge === 'right' ? 'notch return wall' : 'shower enclosure'
+should(
+	`open leaf clears the ${tightestWhat}`,
+	tightest >= 50,
+	`${tightest}mm when fully open, ${DOOR.hinge} hinge`
+)
+
+{
+	const g = geometryFor(DOOR.hinge)
+	const a = Math.min(g.hingePlanX, g.leafFreeEdge)
+	const b = Math.max(g.hingePlanX, g.leafFreeEdge)
+	note(
+		'leaf when closed',
+		`occupies x ${Math.round(a)}..${Math.round(b)} (${Math.round(b - a)}mm wide, ` +
+			`thickness ${LEAF.thickness}mm), hanging in a ${DOOR.openingWidth}mm opening at ` +
+			`x ${DOOR.x}..${DOOR.x + DOOR.openingWidth}`
+	)
+}
+
+note(
+	'hinge option — right',
+	`opens toward the notch wall: ${swings.right.openToNotch}mm clear when open, ` +
+		`free edge ${swings.right.closedReturn}mm from the shower when closed, ` +
+		`swing blocked by ${swings.right.blocking.join(', ') || 'nothing'}`
+)
+
+note(
+	'hinge option — left',
+	`opens toward the shower: ${swings.left.openToShower}mm clear when open, ` +
+		`free edge ${swings.left.closedReturn}mm from the notch when closed, ` +
+		`swing blocked by ${swings.left.blocking.join(', ') || 'nothing'}`
 )
 
 // Window 1 vs the soil stack boxing, which is full height in the corner.

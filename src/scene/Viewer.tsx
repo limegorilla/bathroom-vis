@@ -2,7 +2,14 @@ import { Environment, Lightformer, OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
-import { CUTAWAY, ROOM, VIEWS, type ViewPreset } from "./config";
+import {
+	CUTAWAY,
+	DOLLHOUSE_OMIT,
+	ROOM,
+	VIEWS,
+	type ViewPreset,
+	type WallMode,
+} from "./config";
 import { Door } from "./Door";
 import { Fixtures } from "./Fixtures";
 import { RoomShell } from "./RoomShell";
@@ -141,8 +148,6 @@ function Lighting() {
 	);
 }
 
-export type WallMode = "full" | "cutaway" | "hidden";
-
 export function Scene({
 	preset,
 	wallMode,
@@ -164,7 +169,7 @@ export function Scene({
 			<group>
 				<RoomShell
 					showWalls={wallMode !== "hidden"}
-					omit={preset.omit}
+					omit={wallMode === "dollhouse" ? DOLLHOUSE_OMIT : []}
 					cutaway={wallMode === "cutaway" ? CUTAWAY : undefined}
 				/>
 				<Fixtures />

@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import * as THREE from "three";
 import {
 	BATH,
@@ -203,93 +204,164 @@ export function Vanity() {
 	);
 }
 
-/** Width of the walk-in gap at the corner of the enclosure. */
-const ENTRY = 600;
+/** A vertical glass panel spanning two plan points. */
+function GlassPanel({
+	from,
+	to,
+	bottom,
+	height,
+	thickness = 10,
+}: {
+	from: [number, number];
+	to: [number, number];
+	bottom: number;
+	height: number;
+	thickness?: number;
+}) {
+	const dx = to[0] - from[0];
+	const dy = to[1] - from[1];
+	const length = Math.hypot(dx, dy);
+	const angle = Math.atan2(dy, dx);
 
+	return (
+		<mesh
+			position={[
+				(from[0] + to[0]) / 2 - W / 2,
+				bottom + height / 2,
+				(from[1] + to[1]) / 2 - D / 2,
+			]}
+			rotation={[0, -angle, 0]}
+		>
+			<boxGeometry args={[length, height, thickness]} />
+			<meshPhysicalMaterial
+				color={GLASS_TINT}
+				transparent
+				opacity={0.16}
+				roughness={0.04}
+				metalness={0}
+				side={THREE.DoubleSide}
+			/>
+		</mesh>
+	);
+}
+
+/** A square section post, standing on the tray. */
+function Post({
+	at,
+	bottom,
+	height,
+}: {
+	at: [number, number];
+	bottom: number;
+	height: number;
+}) {
+	return (
+		<mesh
+			position={[at[0] - W / 2, bottom + height / 2, at[1] - D / 2]}
+			castShadow
+		>
+			<boxGeometry args={[30, height, 30]} />
+			<meshStandardMaterial color="#5d6a70" roughness={0.35} metalness={0.7} />
+		</mesh>
+	);
+}
+
+/**
+ * 900 x 1300 corner shower with the free-standing corner chamfered.
+ *
+ * The free corner is the one at (x + width, y) — the only corner not tucked
+ * into a wall, and the one that sits on the straight line from the door to the
+ * basin. Cutting it back is what makes the basin reachable without squeezing.
+ *
+ * Exposed faces, in the order they appear walking the perimeter:
+ *   A (left wall) -> B  top face, facing the basin
+ *   B -> C              the chamfer
+ *   C -> D (door wall)  front face, facing into the room; this is the door
+ */
 export function Shower() {
-	const { x, y, width, length, trayHeight, screenHeight } = SHOWER;
+	const { x, y, width, length, chamfer, trayHeight, screenHeight } = SHOWER;
+
+	// Perimeter of the tray, in plan coordinates.
+	const A: [number, number] = [x, y];
+	const B: [number, number] = [x + width - chamfer, y];
+	const C: [number, number] = [x + width, y + chamfer];
+	const Dr: [number, number] = [x + width, y + length];
+
+	const trayGeometry = useMemo(() => {
+		const shape = new THREE.Shape();
+		shape.moveTo(0, 0);
+		shape.lineTo(width - chamfer, 0);
+		shape.lineTo(width, chamfer);
+		shape.lineTo(width, length);
+		shape.lineTo(0, length);
+		shape.closePath();
+
+		const geo = new THREE.ExtrudeGeometry(shape, {
+			depth: trayHeight,
+			bevelEnabled: false,
+		});
+		// Shape is (planX, planY); rotate so planY becomes world Z and the
+		// extrusion becomes height, then sit it on the floor.
+		geo.rotateX(Math.PI / 2);
+		geo.translate(x - W / 2, trayHeight, y - D / 2);
+		return geo;
+	}, []);
+
+	const glassBottom = trayHeight;
 
 	return (
 		<group>
-			{/* Low-profile tray */}
-			<mesh position={place(x, y, width, length, trayHeight / 2)} receiveShadow>
-				<boxGeometry args={[width, trayHeight, length]} />
+			<mesh geometry={trayGeometry} receiveShadow>
 				<meshStandardMaterial color="#fbfbfa" roughness={0.25} />
 			</mesh>
 
-			{/* Waste */}
+			{/* Waste, set towards the middle of the tray */}
 			<mesh
 				position={[
-					place(x, y, width, length, trayHeight)[0],
+					x + width / 2 - W / 2,
 					trayHeight + 2,
-					place(x, y, width, length, 0)[2],
+					y + length / 2 - D / 2,
 				]}
 			>
 				<cylinderGeometry args={[55, 55, 4, 24]} />
 				<meshStandardMaterial color="#cfd4d8" roughness={0.3} metalness={0.8} />
 			</mesh>
 
-			{/* Glass on the room-facing edge (x = width), leaving an entry gap */}
+			{/* Fixed panel facing the basin */}
+			<GlassPanel from={A} to={B} bottom={glassBottom} height={screenHeight} />
+
+			{/* Fixed panel across the chamfer */}
+			<GlassPanel from={B} to={C} bottom={glassBottom} height={screenHeight} />
+
+			{/* The door, on the room-facing side */}
+			<GlassPanel from={C} to={Dr} bottom={glassBottom} height={screenHeight} />
+
+			<Post at={B} bottom={glassBottom} height={screenHeight} />
+			<Post at={C} bottom={glassBottom} height={screenHeight} />
+			<Post at={Dr} bottom={glassBottom} height={screenHeight} />
+
+			{/* Door handle, near the hinge-free end, on the room side */}
 			<mesh
-				position={place(
-					width,
-					y + ENTRY,
-					1,
-					length - ENTRY,
-					trayHeight + screenHeight / 2,
-				)}
+				position={[
+					x + width - 55 - W / 2,
+					1000 + trayHeight,
+					y + length - 140 - D / 2,
+				]}
+				castShadow
 			>
-				<boxGeometry args={[10, screenHeight, length - ENTRY]} />
-				<meshPhysicalMaterial
-					color={GLASS_TINT}
-					transparent
-					opacity={0.16}
-					roughness={0.04}
-					metalness={0}
-					side={THREE.DoubleSide}
-				/>
+				<boxGeometry args={[70, 22, 22]} />
+				<meshStandardMaterial color={CHROME} roughness={0.25} metalness={0.9} />
 			</mesh>
-
-			{/* Glass return, facing the far end of the room */}
-			<mesh position={place(x, y, width, 1, trayHeight + screenHeight / 2)}>
-				<boxGeometry args={[width, screenHeight, 10]} />
-				<meshPhysicalMaterial
-					color={GLASS_TINT}
-					transparent
-					opacity={0.16}
-					roughness={0.04}
-					metalness={0}
-					side={THREE.DoubleSide}
-				/>
-			</mesh>
-
-			{/* Frame posts at the open corner */}
-			{[
-				[width - 15, y + ENTRY],
-				[width - 15, y + length - 15],
-				[x + 15, y + length - 15],
-				[x + 15, y + 15],
-			].map(([px, py]) => (
-				<mesh
-					key={`${px}-${py}`}
-					position={[px - W / 2, trayHeight + screenHeight / 2, py - D / 2]}
-				>
-					<boxGeometry args={[30, screenHeight, 30]} />
-					<meshStandardMaterial
-						color="#5d6a70"
-						roughness={0.35}
-						metalness={0.7}
-					/>
-				</mesh>
-			))}
 
 			{/* Riser rail + head, on the left wall */}
-			<mesh position={[-W / 2 + 90, trayHeight + 1050, y + length / 2 - D / 2]}>
+			<mesh
+				position={[x + 45 - W / 2, trayHeight + 1050, y + length / 2 - D / 2]}
+			>
 				<boxGeometry args={[40, 1000, 40]} />
 				<meshStandardMaterial color={CHROME} roughness={0.2} metalness={1} />
 			</mesh>
 			<mesh
-				position={[-W / 2 + 190, trayHeight + 2000, y + length / 2 - D / 2]}
+				position={[x + 145 - W / 2, trayHeight + 2000, y + length / 2 - D / 2]}
 			>
 				<cylinderGeometry args={[140, 140, 20, 32]} />
 				<meshStandardMaterial color={CHROME} roughness={0.2} metalness={1} />

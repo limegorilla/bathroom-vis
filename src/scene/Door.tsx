@@ -2,7 +2,7 @@ import { useCursor } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useRef, useState } from "react";
 import * as THREE from "three";
-import { DOOR, ROOM } from "./config";
+import { DOOR, DOOR_LINING, ROOM } from "./config";
 
 const D = ROOM.depth;
 const W = ROOM.width;
@@ -10,12 +10,15 @@ const W = ROOM.width;
 /** How far the door swings. 90° puts it flat against the wall it opens toward. */
 const SWING = Math.PI / 2;
 
+const LINING_COLOR = "#f4f2ec";
+const LEAF_COLOR = "#efede7";
+
 /**
- * An openable door.
+ * The doorway: lining, architrave-free reveals, and a leaf you can click.
  *
- * Hinged on one jamb and swinging inward. Click the leaf to toggle it; the
- * swept arc is drawn on the floor so the swing can be judged against whatever
- * is near it — which, in this room, is the shower and the notch.
+ * The leaf is hinged on one jamb and swings inward. The swept quadrant is drawn
+ * on the floor, because the whole reason this door matters is what it does to
+ * the space either side of it.
  */
 export function Door({
 	open,
@@ -27,16 +30,22 @@ export function Door({
 	/** Clamped in cut-away views so the door does not tower over the walls. */
 	maxHeight?: number;
 }) {
-	const { x, width, hinge, leafThickness } = DOOR;
-	const height = Math.min(DOOR.height, maxHeight);
+	const { x, openingWidth, openingHeight, leaf, hinge, gap, floorGap } = DOOR;
 
+	const hingeRight = hinge === "right";
 	// Direction the leaf extends from the hinge, in plan space.
-	const dir = hinge === "right" ? -1 : 1;
-	const hingeX = hinge === "right" ? x + width : x;
+	const dir = hingeRight ? -1 : 1;
+
+	// Hinge sits on the inner face of the jamb lining.
+	const hingePlanX = hingeRight
+		? x + openingWidth - DOOR_LINING - gap
+		: x + DOOR_LINING + gap;
 
 	// World position of the hinge. The door wall sits at plan y = ROOM.depth.
-	const hx = hingeX - W / 2;
+	const hx = hingePlanX - W / 2;
 	const hz = D - D / 2;
+
+	const leafHeight = Math.min(leaf.height, maxHeight - floorGap);
 
 	const pivot = useRef<THREE.Group>(null);
 	const angle = useRef(0);
@@ -45,104 +54,132 @@ export function Door({
 
 	useFrame((_, delta) => {
 		const target = open ? SWING : 0;
-		// Frame-rate independent damping, capped so a tab regaining focus
-		// does not snap the door.
+		// Frame-rate independent damping, capped so a tab regaining focus does
+		// not snap the door shut.
 		const k = 1 - Math.exp(-9 * Math.min(delta, 0.1));
 		angle.current += (target - angle.current) * k;
 		if (pivot.current) pivot.current.rotation.y = dir * angle.current;
 	});
 
-	// The swept quadrant. Built from a ring sector so it is exact rather than
-	// approximated with a curve of samples.
-	const arcStart = hinge === "right" ? Math.PI / 2 : 0;
+	const arcStart = hingeRight ? Math.PI / 2 : 0;
+	const freeEdge = dir * (leaf.width - 70);
 
-	// Handle sits on the free edge, on the room side of the leaf.
-	const freeEdge = dir * (width - 70);
+	const grab = {
+		onPointerDown: (e: { stopPropagation: () => void }) => {
+			e.stopPropagation();
+			onToggle();
+		},
+		onPointerOver: (e: { stopPropagation: () => void }) => {
+			e.stopPropagation();
+			setHovered(true);
+		},
+		onPointerOut: () => setHovered(false),
+	};
 
 	return (
-		<group position={[hx, 0, hz]}>
-			{/* Swing arc, static: shows the full quadrant the leaf travels through */}
-			<mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 3, 0]}>
-				<ringGeometry args={[width - 8, width, 64, 1, arcStart, SWING]} />
-				<meshBasicMaterial
-					color="#334155"
-					transparent
-					opacity={0.5}
-					side={THREE.DoubleSide}
-					depthWrite={false}
-				/>
-			</mesh>
-
-			<group ref={pivot}>
-				{/*
-				 * Floor-projected leaf line. A 40mm leaf seen from directly above is
-				 * almost invisible against a pale floor, so this draws it the way an
-				 * architectural plan would.
-				 */}
+		<group>
+			{/* Lining: two jambs and a head, in the wall opening */}
+			<group position={[0, 0, 0]}>
+				{[
+					{ k: "jambL", px: x + DOOR_LINING / 2 },
+					{ k: "jambR", px: x + openingWidth - DOOR_LINING / 2 },
+				].map((j) => (
+					<mesh
+						key={j.k}
+						position={[j.px - W / 2, openingHeight / 2, hz]}
+						castShadow
+					>
+						<boxGeometry
+							args={[DOOR_LINING, openingHeight, ROOM.wallThickness * 0.9]}
+						/>
+						<meshStandardMaterial color={LINING_COLOR} roughness={0.6} />
+					</mesh>
+				))}
 				<mesh
-					rotation={[-Math.PI / 2, 0, 0]}
-					position={[dir * (width / 2), 4, 0]}
+					position={[
+						x + openingWidth / 2 - W / 2,
+						openingHeight - DOOR_LINING / 2,
+						hz,
+					]}
+					castShadow
 				>
-					<planeGeometry args={[width, 16]} />
+					<boxGeometry
+						args={[openingWidth, DOOR_LINING, ROOM.wallThickness * 0.9]}
+					/>
+					<meshStandardMaterial color={LINING_COLOR} roughness={0.6} />
+				</mesh>
+			</group>
+
+			<group position={[hx, 0, hz]}>
+				{/* Swing arc — static, shows the full quadrant the leaf travels */}
+				<mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 3, 0]}>
+					<ringGeometry
+						args={[leaf.width - 8, leaf.width, 64, 1, arcStart, SWING]}
+					/>
 					<meshBasicMaterial
 						color="#334155"
 						transparent
-						opacity={0.75}
+						opacity={0.5}
+						side={THREE.DoubleSide}
 						depthWrite={false}
 					/>
 				</mesh>
 
-				<mesh
-					position={[dir * (width / 2), height / 2, 0]}
-					castShadow
-					receiveShadow
-					onPointerDown={(e) => {
-						e.stopPropagation();
-						onToggle();
-					}}
-					onPointerOver={(e) => {
-						e.stopPropagation();
-						setHovered(true);
-					}}
-					onPointerOut={() => setHovered(false)}
-				>
-					<boxGeometry args={[width, height, leafThickness]} />
-					<meshStandardMaterial
-						color={hovered ? "#f6f4ef" : "#efede7"}
-						roughness={0.5}
-						metalness={0}
-					/>
-				</mesh>
+				<group ref={pivot}>
+					{/*
+					 * Floor-projected leaf line. A 35mm leaf seen from directly above
+					 * is almost invisible against a pale floor, so this draws it the
+					 * way an architectural plan would.
+					 */}
+					<mesh
+						rotation={[-Math.PI / 2, 0, 0]}
+						position={[dir * (leaf.width / 2), 4, 0]}
+					>
+						<planeGeometry args={[leaf.width, 16]} />
+						<meshBasicMaterial
+							color="#334155"
+							transparent
+							opacity={0.75}
+							depthWrite={false}
+						/>
+					</mesh>
 
-				{/* Lever handle, free edge, room side */}
-				<mesh
-					position={[freeEdge, 1000, leafThickness / 2 + 25]}
-					castShadow
-					onPointerDown={(e) => {
-						e.stopPropagation();
-						onToggle();
-					}}
-					onPointerOver={(e) => {
-						e.stopPropagation();
-						setHovered(true);
-					}}
-					onPointerOut={() => setHovered(false)}
-				>
-					<boxGeometry args={[110, 18, 18]} />
-					<meshStandardMaterial
-						color="#9aa3a8"
-						roughness={0.3}
-						metalness={0.9}
-					/>
-				</mesh>
-				<mesh position={[freeEdge - dir * 45, 1000, leafThickness / 2 + 12]}>
-					<cylinderGeometry args={[16, 16, 10, 16]} />
-					<meshStandardMaterial
-						color="#9aa3a8"
-						roughness={0.3}
-						metalness={0.9}
-					/>
-				</mesh>
+					<mesh
+						position={[dir * (leaf.width / 2), floorGap + leafHeight / 2, 0]}
+						castShadow
+						receiveShadow
+						{...grab}
+					>
+						<boxGeometry args={[leaf.width, leafHeight, leaf.thickness]} />
+						<meshStandardMaterial
+							color={hovered ? "#f8f6f1" : LEAF_COLOR}
+							roughness={0.5}
+							metalness={0}
+						/>
+					</mesh>
+
+					{/* Lever handle, free edge, room side */}
+					<mesh
+						position={[freeEdge, 1000, leaf.thickness / 2 + 25]}
+						castShadow
+						{...grab}
+					>
+						<boxGeometry args={[110, 18, 18]} />
+						<meshStandardMaterial
+							color="#9aa3a8"
+							roughness={0.3}
+							metalness={0.9}
+						/>
+					</mesh>
+					<mesh position={[freeEdge - dir * 45, 1000, leaf.thickness / 2 + 12]}>
+						<cylinderGeometry args={[16, 16, 10, 16]} />
+						<meshStandardMaterial
+							color="#9aa3a8"
+							roughness={0.3}
+							metalness={0.9}
+						/>
+					</mesh>
+				</group>
 			</group>
 		</group>
 	);

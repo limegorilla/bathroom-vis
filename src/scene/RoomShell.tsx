@@ -260,7 +260,7 @@ export function RoomShell({
 }) {
 	const H = Math.min(ROOM.ceiling, cutaway);
 	const doorNear = DOOR.x;
-	const doorFar = DOOR.x + DOOR.width;
+	const doorFar = DOOR.x + DOOR.openingWidth;
 	const hidden = new Set(omit);
 
 	const walls: Array<{
@@ -305,6 +305,20 @@ export function RoomShell({
 						</group>
 					)}
 
+					{/* Service build-up on the left wall: pipes, backer, tile. Its
+					    finished face is the wall the fixtures actually sit against. */}
+					{!hidden.has("left") && ROOM.serviceVoid > 0 && (
+						<mesh
+							// Runs the full depth of the room, so it sits centred on z = 0.
+							position={[ROOM.serviceVoid / 2 - W / 2, H / 2, 0]}
+							castShadow
+							receiveShadow
+						>
+							<boxGeometry args={[ROOM.serviceVoid, H, D]} />
+							<meshStandardMaterial color="#dfd9cc" roughness={0.9} />
+						</mesh>
+					)}
+
 					{walls
 						.filter((w) => !hidden.has(w.id))
 						.map((w) => (
@@ -332,13 +346,13 @@ export function RoomShell({
 								outward={[0, 1]}
 								height={H}
 							/>
-							{cutaway >= DOOR.height && (
+							{cutaway >= DOOR.openingHeight && (
 								<Wall
 									from={[doorNear, D]}
 									to={[doorFar, D]}
 									outward={[0, 1]}
-									bottom={DOOR.height}
-									height={H - DOOR.height}
+									bottom={DOOR.openingHeight}
+									height={H - DOOR.openingHeight}
 								/>
 							)}
 						</group>
