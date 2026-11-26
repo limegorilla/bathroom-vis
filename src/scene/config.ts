@@ -220,6 +220,23 @@ export const BATH = {
 const TRAY_SHORT = 900;
 const TRAY_LONG = 1200;
 
+/**
+ * Enclosure setting-out, taken straight off the manufacturer's table for the
+ * 1200 x 900 row — not inferred from anything:
+ *
+ *   A 1165-1185   (along the long wall)
+ *   B  865- 885   (along the short wall)
+ *   Opening 490   (clear width of the curved sliding door)
+ *
+ * So the enclosure is nominally 1175 x 875 and adjusts +/-10mm to fit walls that
+ * are not square. The tray is 1200 x 900, so the enclosure's front curve sits
+ * 25mm inside the tray edge — that 25mm is the upstand the frame stands on.
+ */
+const ENCLOSURE_LONG = 1175;
+const ENCLOSURE_SHORT = 875;
+const ENCLOSURE_ADJUST = 10;
+const DOOR_OPENING = 490;
+
 export const SHOWER = {
 	/** Bottom-left corner: against the finished left wall and the door wall */
 	x: ROOM.serviceVoid,
@@ -229,35 +246,28 @@ export const SHOWER = {
 	/** Up the left wall (y) — the long side */
 	length: TRAY_LONG,
 
-	/**
-	 * Radius of the curved front, taken off the manufacturer's setting-out
-	 * diagram rather than assumed.
-	 *
-	 * The front is a TRUE QUARTER CIRCLE, not an ellipse, and it is tangent to
-	 * the two free edges. That makes the straight leads fall out of the radius:
-	 *
-	 *   width  - radius = 260mm  across the door wall
-	 *   length - radius = 560mm  up the left wall
-	 *
-	 * Traced from the diagram, the straight leads read as 300mm and 550mm,
-	 * implying a radius of 600-650; fitting the arc alone implies ~720. The
-	 * drawing is not perfectly to scale, so 640 is the compromise and the one
-	 * number here worth confirming against the product drawing.
-	 */
-	radius: 640,
-	/**
-	 * Elle Right Hand Slimline quadrant tray, 1200 x 900 x 25mm.
-	 * The front is a quarter ellipse: 900mm across the door wall, 1200mm up
-	 * the left wall. An elliptical front is an approximation — the real tray
-	 * may use a circular arc with a straight section, which sits a little
-	 * differently mid-span.
-	 */
 	trayHeight: 25,
-
-	/** Fabio gunmetal sliding quadrant enclosure, 1200 x 900 x 1950mm. */
 	screenHeight: 1950,
-	/** 8mm glass, per the enclosure spec. */
 	glassThickness: 8,
+
+	/** Clear width of the curved sliding door. */
+	opening: DOOR_OPENING,
+
+	enclosure: {
+		/** Along the door wall */
+		width: ENCLOSURE_SHORT,
+		/** Up the left wall */
+		length: ENCLOSURE_LONG,
+		/** Fits wall gaps this far either side of nominal */
+		adjust: ENCLOSURE_ADJUST,
+		/** Derived: the tightest wall spacing it will close up to */
+		get minWidth() {
+			return this.width - this.adjust;
+		},
+		get minLength() {
+			return this.length - this.adjust;
+		},
+	},
 };
 
 export const WC = {

@@ -233,44 +233,41 @@ function Post({
 	);
 }
 
-const ARC_STEPS = 40;
+const ARC_STEPS = 64;
 
-/**
- * Exposed perimeter of the tray, walked from the left wall round to the door
- * wall: straight lead, quarter circle, straight lead.
- *
- * The circle is tangent to both leads, which is how these trays are actually
- * drawn — so the lead lengths are derived from the radius rather than chosen.
- * `inset` shrinks the radius, which is how the glass ribbon is built.
- */
-function exposedPerimeter(inset = 0): Array<[number, number]> {
-	const { x, y, width, length, radius } = SHOWER;
-	const r = radius - inset;
-	const leadAcrossDoorWall = width - radius;
-	const leadUpLeftWall = length - radius;
+/** Quarter-ellipse point at parameter t (0 = door-wall end, pi/2 = left wall end). */
+function curvePoint(t: number, a: number, b: number): [number, number] {
+	const { x, y, length } = SHOWER;
+	return [x + a * Math.cos(t), y + length - b * Math.sin(t)];
+}
 
-	const centreX = x + leadAcrossDoorWall;
-	const centreY = y + leadUpLeftWall;
-
-	const pts: Array<[number, number]> = [
-		// Far end of the left-wall edge
-		[x, y],
-		// Lead perpendicular to the left wall
-		[centreX, y],
-	];
-
-	// Quarter circle, from straight "down" round to straight "right"
-	for (let i = 1; i <= ARC_STEPS; i++) {
-		const t = -Math.PI / 2 + (i / ARC_STEPS) * (Math.PI / 2);
-		pts.push([centreX + r * Math.cos(t), centreY + r * Math.sin(t)]);
+/** Sampled quarter ellipse for the tray front. */
+function trayCurve(): Array<[number, number]> {
+	const pts: Array<[number, number]> = [];
+	for (let i = 0; i <= ARC_STEPS; i++) {
+		pts.push(
+			curvePoint((i / ARC_STEPS) * (Math.PI / 2), SHOWER.width, SHOWER.length),
+		);
 	}
-
-	// Lead down to the door wall
-	pts.push([x + width, y + length]);
 	return pts;
 }
 
-/** Inward normals for a plan polyline, used to build the glass ribbon. */
+/** Sampled quarter ellipse for the enclosure, inset on the tray. */
+function enclosureCurve(): Array<[number, number]> {
+	const pts: Array<[number, number]> = [];
+	for (let i = 0; i <= ARC_STEPS; i++) {
+		pts.push(
+			curvePoint(
+				(i / ARC_STEPS) * (Math.PI / 2),
+				SHOWER.enclosure.width,
+				SHOWER.enclosure.length,
+			),
+		);
+	}
+	return pts;
+}
+
+/** Inward normals for a plan polyline, used to build glass ribbons. */
 function inwardOffsets(pts: Array<[number, number]>, distance: number) {
 	return pts.map((p, i) => {
 		const prev = pts[Math.max(0, i - 1)];
@@ -286,8 +283,11 @@ function inwardOffsets(pts: Array<[number, number]>, distance: number) {
 	});
 }
 
-function ribbonGeometry(height: number, thickness: number, inset = 0) {
-	const outer = exposedPerimeter(inset);
+function ribbonGeometry(
+	outer: Array<[number, number]>,
+	thickness: number,
+	height: number,
+) {
 	const inner = inwardOffsets(outer, thickness);
 
 	const shape = new THREE.Shape();
@@ -305,23 +305,38 @@ function ribbonGeometry(height: number, thickness: number, inset = 0) {
 	return geo;
 }
 
+/** Cumulative arc length along a sampled polyline. */
+function cumulativeLength(pts: Array<[number, number]>) {
+	const out = [0];
+	for (let i = 1; i < pts.length; i++) {
+		out.push(
+			out[i - 1] +
+				Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]),
+		);
+	}
+	return out;
+}
+
 /**
- * Quadrant shower: 1200 x 900 tray in the bottom-left corner, quarter-circle
- * front with straight leads, gunmetal frame following the curve, sliding door.
+ * Quadrant shower: 1200 x 900 tray, 1175 x 875 enclosure standing on it, with a
+ * curved sliding door.
  *
- * The sliding door is two glass leaves at slightly different radii, which is
- * what a quadrant slider physically is — one panel running outside the other.
+ * The door is left part-open: the glazing runs around the curve except for the
+ * 490mm clear opening you walk through, centred on the widest point of the
+ * curve. That is the number the manufacturer gives, so it is what the model
+ * shows rather than a closed door.
  */
 export function Shower() {
-	const { x, y, length, trayHeight, screenHeight, glassThickness } = SHOWER;
+	const { x, y, length, trayHeight, screenHeight, opening, glassThickness } =
+		SHOWER;
 
-	const perimeter = useMemo(() => exposedPerimeter(0), []);
+	const tray = useMemo(() => trayCurve(), []);
+	const enclosure = useMemo(() => enclosureCurve(), []);
 
 	const trayGeometry = useMemo(() => {
 		const shape = new THREE.Shape();
-		shape.moveTo(perimeter[0][0], perimeter[0][1]);
-		for (const [px, py] of perimeter.slice(1)) shape.lineTo(px, py);
-		// Close via the wall corner
+		shape.moveTo(x, y + length);
+		for (const [px, py] of tray) shape.lineTo(px, py);
 		shape.lineTo(x, y + length);
 		shape.closePath();
 
@@ -332,15 +347,40 @@ export function Shower() {
 		geo.rotateX(Math.PI / 2);
 		geo.translate(-W / 2, trayHeight, -D / 2);
 		return geo;
-	}, [perimeter]);
+	}, [tray]);
 
-	const glassGeometry = useMemo(
-		() => ribbonGeometry(screenHeight, glassThickness),
-		[],
+	/** Glazing around the curve, stopping either side of the door opening. */
+	const glazedRun = useMemo(() => {
+		const cum = cumulativeLength(enclosure);
+		const total = cum[cum.length - 1];
+		const mid = total / 2;
+		const gapStart = mid - opening / 2;
+		const gapEnd = mid + opening / 2;
+
+		const keep: Array<[number, number]> = [];
+		for (let i = 0; i < enclosure.length; i++) {
+			const at = cum[i];
+			if (at < gapStart || at > gapEnd) keep.push(enclosure[i]);
+		}
+		// Split into two arcs so the opening stays empty
+		const first = keep.filter((_, i) => i < keep.length && cum[i] < gapStart);
+		const last = keep.filter((_, i) => cum[i] > gapEnd);
+		return { first, last, total };
+	}, [enclosure]);
+
+	const glassA = useMemo(
+		() =>
+			glazedRun.first.length > 1
+				? ribbonGeometry(glazedRun.first, glassThickness, screenHeight)
+				: null,
+		[glazedRun],
 	);
-	const leafGeometry = useMemo(
-		() => ribbonGeometry(screenHeight - 60, glassThickness, 30),
-		[],
+	const glassB = useMemo(
+		() =>
+			glazedRun.last.length > 1
+				? ribbonGeometry(glazedRun.last, glassThickness, screenHeight)
+				: null,
+		[glazedRun],
 	);
 
 	return (
@@ -355,46 +395,46 @@ export function Shower() {
 				<meshStandardMaterial color="#cfd4d8" roughness={0.3} metalness={0.8} />
 			</mesh>
 
-			{/* Fixed glass following the tray edge */}
-			<mesh geometry={glassGeometry} position={[0, trayHeight, 0]}>
-				<meshPhysicalMaterial
-					color={GLASS_TINT}
-					transparent
-					opacity={0.16}
-					roughness={0.04}
-					metalness={0}
-					side={THREE.DoubleSide}
-				/>
-			</mesh>
+			{glassA && (
+				<mesh geometry={glassA} position={[0, trayHeight, 0]}>
+					<meshPhysicalMaterial
+						color={GLASS_TINT}
+						transparent
+						opacity={0.16}
+						roughness={0.04}
+						metalness={0}
+						side={THREE.DoubleSide}
+					/>
+				</mesh>
+			)}
+			{glassB && (
+				<mesh geometry={glassB} position={[0, trayHeight, 0]}>
+					<meshPhysicalMaterial
+						color={GLASS_TINT}
+						transparent
+						opacity={0.16}
+						roughness={0.04}
+						metalness={0}
+						side={THREE.DoubleSide}
+					/>
+				</mesh>
+			)}
 
-			{/* Sliding leaf, running outside the fixed panel */}
-			<mesh geometry={leafGeometry} position={[0, trayHeight + 20, 0]}>
-				<meshPhysicalMaterial
-					color={GLASS_TINT}
-					transparent
-					opacity={0.12}
-					roughness={0.04}
-					metalness={0}
-					side={THREE.DoubleSide}
-				/>
-			</mesh>
-
-			{/* Gunmetal top rail tracing the perimeter */}
-			{perimeter.slice(0, -1).map((point, i) => {
-				const next = perimeter[i + 1];
+			{/* Gunmetal top rail, continuous around the curve */}
+			{enclosure.slice(0, -1).map((point, i) => {
+				const next = enclosure[i + 1];
 				const midX = (point[0] + next[0]) / 2;
 				const midY = (point[1] + next[1]) / 2;
-				const key = `rail-${midX.toFixed(1)}-${midY.toFixed(1)}`;
 				const dx = next[0] - point[0];
 				const dy = next[1] - point[1];
 				const len = Math.hypot(dx, dy);
 				return (
 					<mesh
-						key={key}
+						key={`rail-${midX.toFixed(1)}-${midY.toFixed(1)}`}
 						position={atPoint(midX, midY, trayHeight + screenHeight - 12)}
 						rotation={[0, -Math.atan2(dy, dx), 0]}
 					>
-						<boxGeometry args={[len + 2, 34, 30]} />
+						<boxGeometry args={[len + 2, 32, 28]} />
 						<meshStandardMaterial
 							color="#4a5054"
 							roughness={0.3}
@@ -404,10 +444,10 @@ export function Shower() {
 				);
 			})}
 
-			{/* End posts, where the perimeter meets the walls */}
+			{/* End posts, where the enclosure meets the walls */}
 			<Post at={[x, y]} bottom={trayHeight} height={screenHeight} />
 			<Post
-				at={[x + SHOWER.width, y + length]}
+				at={[x + SHOWER.enclosure.width, y + length]}
 				bottom={trayHeight}
 				height={screenHeight}
 			/>
@@ -429,6 +469,7 @@ export function Shower() {
 	);
 }
 
+/** A square section post, standing on the tray. */
 export function TowelRail() {
 	const { width, height, sill, depth } = TOWEL_RAIL;
 	const bars = 9;

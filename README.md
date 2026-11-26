@@ -236,44 +236,34 @@ the **left wall**, the short side (900) along the **door wall**. That way round
 is forced — 1200 along the door wall would reach x 1300 and collide with the
 door opening at x 1104.
 
-The front is a **true quarter circle**, not an ellipse, and it is **tangent to
-the two free edges** — the construction taken off the manufacturer's setting-out
-diagram. That makes the straight leads fall out of the radius:
+The front is a **quarter ellipse**, and every number comes from the
+manufacturer's setting-out table for the 1200 × 900 row — nothing is inferred:
 
-```
-width  − radius = 260mm  across the door wall
-length − radius = 560mm  up the left wall
-```
+| | |
+| --- | --- |
+| Tray | 1200 × 900 × 25 |
+| Enclosure | 1175 × 875 nominal |
+| Enclosure adjustment | fits walls 1165–1185 × 865–885 |
+| Door opening | 490 clear |
 
-`exposedPerimeter()` produces that outline once and is shared by the tray, the
-glass ribbon and the top rail, so they cannot disagree. `SHOWER.radius` is the
-only knob: change it and the leads follow.
+The enclosure is 25mm smaller than the tray on each side, so its frame stands on
+the tray's upstand — which is why the two different footprints are both correct
+rather than a contradiction.
 
-Radius uncertainty, stated plainly: tracing the diagram's straight leads gives
-300mm and 550mm, implying R600–650; fitting the arc alone implies ~720. The
-drawing is not perfectly to scale, so 640 is the compromise. This is the one
-number worth confirming against the product drawing, and it moves the
-door-to-basin clearance appreciably.
+`trayCurve()` and `enclosureCurve()` share `curvePoint()`, so the tray and the
+glazing cannot disagree about the ellipse. The glazing runs around the curve
+**except for the 490mm opening**, centred on the widest point, so the model
+shows the door part-open with a usable entry. The gunmetal top rail is
+continuous across it.
 
-The glass is a genuine 8mm ribbon extruded along the same curve, with a second
-leaf at a larger radius to represent the sliding panel — which is what a
-quadrant slider physically is.
+### A note on how this went wrong twice
 
-`pnpm verify` checks the curved front against a square tray to prove it earns
-its keep:
-
-```
-ok  door-to-basin walk does not pass through the shower   121mm
-ok  quadrant front is no worse than a square tray         0mm square -> 121mm curved
-```
-
-Worth noting: an earlier ellipse approximation scored 296mm on this same
-measure. The real quarter-circle-with-leads is fuller near the door wall, so it
-gives back 175mm. The approximation was flattering the layout, which is exactly
-why deriving it from the diagram mattered.
-
-That is the clearest signal yet that the chamfer was the wrong tool: a curved
-front was always going to be better, and no chamfer size got close.
+The first attempt was a quarter ellipse with made-up semi-axes. The second was a
+circle-with-straight-leads, with the radius **reverse-engineered by fitting a
+circle to traced pixels** of the setting-out diagram. Both were wrong for the
+same reason: the numbers were printed in the table in that image and did not
+need to be recovered from the drawing at all. If a spec sheet states a figure,
+read it; only measure when it does not.
 
 ## Wall modes
 
