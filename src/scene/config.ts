@@ -221,20 +221,21 @@ const TRAY_SHORT = 900;
 const TRAY_LONG = 1200;
 
 /**
- * Enclosure setting-out, taken straight off the manufacturer's table for the
- * 1200 x 900 row — not inferred from anything:
+ * Enclosure setting-out, using the figures you gave for the 1200 x 900 row:
  *
- *   A 1165-1185   (along the long wall)
- *   B  865- 885   (along the short wall)
- *   Opening 490   (clear width of the curved sliding door)
+ *   long edge straight   1165mm, then it curves
+ *   short edge straight   865mm
+ *   curve / door opening  490mm
  *
- * So the enclosure is nominally 1175 x 875 and adjusts +/-10mm to fit walls that
- * are not square. The tray is 1200 x 900, so the enclosure's front curve sits
- * 25mm inside the tray edge — that 25mm is the upstand the frame stands on.
+ * Modelled as the fully-closed setting, i.e. the 1165 x 865 end of the
+ * adjustment range (the table also allows up to 1185 x 885).
+ *
+ * The tray is 1200 x 900, so the enclosure sits 35mm inside it all round —
+ * 1200-1165 = 900-865 = 35. That is the upstand the frame stands on.
  */
-const ENCLOSURE_LONG = 1175;
-const ENCLOSURE_SHORT = 875;
-const ENCLOSURE_ADJUST = 10;
+const ENCLOSURE_LONG = 1165;
+const ENCLOSURE_SHORT = 865;
+const ENCLOSURE_ADJUST = 20;
 const DOOR_OPENING = 490;
 
 export const SHOWER = {
@@ -258,14 +259,14 @@ export const SHOWER = {
 		width: ENCLOSURE_SHORT,
 		/** Up the left wall */
 		length: ENCLOSURE_LONG,
-		/** Fits wall gaps this far either side of nominal */
+		/** Fits wall gaps up to this much wider than the closed setting */
 		adjust: ENCLOSURE_ADJUST,
-		/** Derived: the tightest wall spacing it will close up to */
-		get minWidth() {
-			return this.width - this.adjust;
+		/** Widest wall spacing it will still close up to */
+		get maxWidth() {
+			return this.width + this.adjust;
 		},
-		get minLength() {
-			return this.length - this.adjust;
+		get maxLength() {
+			return this.length + this.adjust;
 		},
 	},
 };

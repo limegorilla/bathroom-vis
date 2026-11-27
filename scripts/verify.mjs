@@ -299,10 +299,22 @@ must(
 )
 
 must(
-	'enclosure fits the stated adjustment range',
-	SHOWER.enclosure.minWidth === 865 && SHOWER.enclosure.minLength === 1165,
-	`tightest setting ${SHOWER.enclosure.minLength} x ${SHOWER.enclosure.minWidth}`
+	'enclosure spans the stated adjustment range',
+	SHOWER.enclosure.width === 865 && SHOWER.enclosure.maxLength === 1185,
+	`${SHOWER.enclosure.length} x ${SHOWER.enclosure.width} closed, up to ${SHOWER.enclosure.maxLength} x ${SHOWER.enclosure.maxWidth}`
 )
+
+// The other orientation is the one the setting-out diagram implies, but it does
+// not survive the doorway — say so explicitly rather than leaving it unsaid.
+{
+	const alongDoorWall = SHOWER.length
+	const clash = SHOWER.x + alongDoorWall - DOOR.x
+	note(
+		'long side is up the left wall',
+		`${alongDoorWall}mm along the door wall instead would overrun the door opening by ${clash}mm ` +
+			`(tray would reach x ${SHOWER.x + alongDoorWall}, opening starts at x ${DOOR.x})`
+	)
+}
 
 must(
 	'door opening fits within the curved front',
@@ -313,7 +325,7 @@ must(
 note(
 	'quadrant geometry',
 	`tray ${SHOWER.width} x ${SHOWER.length}, enclosure ${SHOWER.enclosure.width} x ${SHOWER.enclosure.length} ` +
-		`(${SHOWER.enclosure.minLength} x ${SHOWER.enclosure.minWidth} at full adjustment), ` +
+		`(up to ${SHOWER.enclosure.maxWidth} x ${SHOWER.enclosure.maxLength} adjusted out), ` +
 		`${SHOWER.opening}mm opening, tray ${SHOWER.trayHeight}mm high`
 )
 
